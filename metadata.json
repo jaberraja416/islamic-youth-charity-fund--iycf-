@@ -1,0 +1,6 @@
+{
+  "name": "Islamic Youth Charity Fund (IYCF)",
+  "description": "Community portal, prayer timings, Imam Bayan library, charity contributions, and transparent financial ledger for Mu'aath Ibnu Jabal (Rali) Jumma Pallivasal, Indhra Nagar, Ponnamaravathy.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
