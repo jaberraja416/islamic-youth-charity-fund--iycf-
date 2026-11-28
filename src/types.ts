@@ -152,6 +152,20 @@ export interface Announcement {
   pinned: boolean;
 }
 
+export interface WafathAnnouncement {
+  id: string;
+  deceasedName: string;
+  relationOrParent: string;
+  age: number | null;
+  area: string;
+  janazahDate: string;
+  janazahTime: string;
+  burialPlace: string;
+  notes: string;
+  postedBy: string;
+  postedAt: string;
+}
+
 export interface Advertisement {
   id: string;
   businessName: string;
@@ -190,6 +204,7 @@ export interface BootstrapPayload {
   members: Member[];
   leadership: LeadershipMember[];
   announcements: Announcement[];
+  wafathAnnouncements: WafathAnnouncement[];
   advertisements: Advertisement[];
   mapsApiKey: string;
   auth: AuthState;

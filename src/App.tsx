@@ -1,18 +1,40 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Bell, BellOff, Globe, Menu, UserCheck, X } from 'lucide-react';
+import {
+  Bell,
+  BellOff,
+  Clock,
+  Globe,
+  Heart,
+  Home,
+  Menu,
+  PlaySquare,
+  ShieldCheck,
+  UserCheck,
+  X,
+} from 'lucide-react';
 import { AboutSection } from './components/AboutSection.tsx';
 import { AdminDashboard } from './components/AdminDashboard.tsx';
 import { BayanSection, BayanVideoModal } from './components/BayanSection.tsx';
 import { CommunitySection } from './components/CommunitySection.tsx';
 import { FinanceAndCharitySection } from './components/FinanceAndCharitySection.tsx';
 import { HomeDashboard } from './components/HomeDashboard.tsx';
+import { OfflineIndicator } from './components/OfflineIndicator.tsx';
 import { PrayerAlarmModal } from './components/PrayerAlarmModal.tsx';
 import { PrayerLocationSection } from './components/PrayerLocationSection.tsx';
+import { PWAInstallButton } from './components/PWAInstallButton.tsx';
+import { WafathAlertModal } from './components/WafathAlertModal.tsx';
 import { LanguageProvider, useLanguage } from './i18n/LanguageContext.tsx';
-import type { BayanVideo, BootstrapPayload, Contribution, SectionKey } from './types.ts';
+import type {
+  BayanVideo,
+  BootstrapPayload,
+  Contribution,
+  SectionKey,
+  WafathAnnouncement,
+} from './types.ts';
 import {
   checkPrayerAlarmMatch,
   loadAlarmPrefs,
+  playWafathNotificationTone,
   saveAlarmPrefs,
   startPrayerAlarmSound,
   stopPrayerAlarmSound,
@@ -20,6 +42,31 @@ import {
   type ActivePrayerAlarm,
   type PrayerAlarmPrefs,
 } from './utils/prayerAlarm.ts';
+
+const WAFATH_ACK_STORAGE_KEY = 'iycf_ack_wafath_keys';
+const INITIAL_DEMO_WAFATH_KEY = 'wafath-demo-1:2026-11-26T08:30:00Z';
+
+function loadAckWafathKeys(): Set<string> {
+  try {
+    const raw = window.localStorage.getItem(WAFATH_ACK_STORAGE_KEY);
+    const parsed = raw ? (JSON.parse(raw) as string[]) : [];
+    const set = new Set(Array.isArray(parsed) ? parsed : []);
+    set.add(INITIAL_DEMO_WAFATH_KEY);
+    return set;
+  } catch {
+    return new Set([INITIAL_DEMO_WAFATH_KEY]);
+  }
+}
+
+function saveAckWafathKey(key: string): void {
+  try {
+    const existing = loadAckWafathKeys();
+    existing.add(key);
+    window.localStorage.setItem(WAFATH_ACK_STORAGE_KEY, JSON.stringify([...existing].slice(-50)));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function PortalShell() {
   const { lang, setLang, t, orgLocalized, prayerLabel } = useLanguage();
@@ -34,7 +81,12 @@ function PortalShell() {
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
   const [alarmPrefs, setAlarmPrefs] = useState<PrayerAlarmPrefs>(() => loadAlarmPrefs());
   const [activeAlarm, setActiveAlarm] = useState<ActivePrayerAlarm | null>(null);
+  const [activeWafathAlert, setActiveWafathAlert] = useState<WafathAnnouncement | null>(null);
+  const [notificationPermission, setNotificationPermission] = useState<NotificationPermission>(
+    typeof Notification !== 'undefined' ? Notification.permission : 'default'
+  );
   const triggeredAlarmKeysRef = useRef<Set<string>>(new Set());
+  const triggeredWafathKeysRef = useRef<Set<string>>(new Set());
 
   const fetchBootstrap = useCallback(async (overrideToken?: string | null) => {
     const activeToken = overrideToken !== undefined ? overrideToken : adminToken;
@@ -46,6 +98,15 @@ function PortalShell() {
       const payload = (await res.json()) as BootstrapPayload;
       setData(payload);
       setLoadError(null);
+      if (payload.auth.isAuthenticated && payload.wafathAnnouncements.length > 0) {
+        const ackKeys = loadAckWafathKeys();
+        const latest = payload.wafathAnnouncements[0];
+        const latestKey = `${latest.id}:${latest.postedAt}`;
+        if (!ackKeys.has(latestKey) && !triggeredWafathKeysRef.current.has(latestKey)) {
+          triggeredWafathKeysRef.current.add(latestKey);
+          setActiveWafathAlert(latest);
+        }
+      }
     } catch (err: unknown) {
       setLoadError(err instanceof Error ? err.message : 'Unable to connect to server.');
     } finally {
@@ -120,6 +181,134 @@ function PortalShell() {
     const id = window.setInterval(checkNow, 5000);
     return () => window.clearInterval(id);
   }, [isLoggedIn, data, alarmPrefs, triggerPrayerAlarm]);
+
+  const showSystemWafathNotification = useCallback(
+    async (wafath: WafathAnnouncement) => {
+      if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+      const title = `${t.wafath.kicker}: ${wafath.deceasedName}`;
+      const body = `${t.wafath.janazahLabel}: ${wafath.janazahDate} · ${wafath.janazahTime} · ${wafath.area}`;
+      try {
+        if ('serviceWorker' in navigator) {
+          const reg = await navigator.serviceWorker.ready;
+          await reg.showNotification(title, {
+            body,
+            icon: '/pwa-192x192.png',
+            badge: '/pwa-192x192.png',
+            tag: wafath.id,
+          });
+          return;
+        }
+      } catch {
+        // fallback to window Notification
+      }
+      try {
+        new Notification(title, {
+          body,
+          icon: '/pwa-192x192.png',
+          tag: wafath.id,
+        });
+      } catch {
+        // ignore embedded frame notification restrictions
+      }
+    },
+    [t.wafath.janazahLabel, t.wafath.kicker]
+  );
+
+  const requestPushPermission = useCallback(async () => {
+    void unlockAlarmAudio();
+    if (typeof Notification === 'undefined') return;
+    try {
+      const result = await Notification.requestPermission();
+      setNotificationPermission(result);
+    } catch {
+      // ignore permission errors inside unsupported webviews
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isLoggedIn || !adminToken) return;
+    const es = new EventSource(`/api/notifications/stream?token=${encodeURIComponent(adminToken)}`);
+
+    const triggerPopNotification = (wafath: WafathAnnouncement) => {
+      const key = `${wafath.id}:${wafath.postedAt}`;
+      if (triggeredWafathKeysRef.current.has(key)) return;
+      triggeredWafathKeysRef.current.add(key);
+      setActiveWafathAlert(wafath);
+      if (alarmPrefs.soundEnabled) {
+        playWafathNotificationTone();
+      }
+      void showSystemWafathNotification(wafath);
+    };
+
+    es.addEventListener('wafath:posted', (event) => {
+      try {
+        const parsed = JSON.parse((event as MessageEvent).data) as { wafath?: WafathAnnouncement };
+        const wafath = parsed.wafath;
+        if (!wafath) return;
+        setData((prev) => {
+          if (!prev) return prev;
+          const exists = prev.wafathAnnouncements.some((w) => w.id === wafath.id);
+          return exists
+            ? prev
+            : {
+                ...prev,
+                wafathAnnouncements: [wafath, ...prev.wafathAnnouncements],
+              };
+        });
+        triggerPopNotification(wafath);
+      } catch {
+        // ignore malformed SSE event
+      }
+    });
+
+    es.addEventListener('wafath:updated', (event) => {
+      try {
+        const parsed = JSON.parse((event as MessageEvent).data) as {
+          wafath?: WafathAnnouncement;
+          pushAlert?: boolean;
+        };
+        const wafath = parsed.wafath;
+        if (!wafath) return;
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                wafathAnnouncements: prev.wafathAnnouncements.map((w) =>
+                  w.id === wafath.id ? wafath : w
+                ),
+              }
+            : prev
+        );
+        if (parsed.pushAlert !== false) {
+          triggerPopNotification(wafath);
+        }
+      } catch {
+        // ignore malformed SSE event
+      }
+    });
+
+    es.addEventListener('wafath:deleted', (event) => {
+      try {
+        const parsed = JSON.parse((event as MessageEvent).data) as { id?: string };
+        if (!parsed.id) return;
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                wafathAnnouncements: prev.wafathAnnouncements.filter((w) => w.id !== parsed.id),
+              }
+            : prev
+        );
+        setActiveWafathAlert((prev) => (prev && prev.id === parsed.id ? null : prev));
+      } catch {
+        // ignore malformed SSE event
+      }
+    });
+
+    return () => {
+      es.close();
+    };
+  }, [isLoggedIn, adminToken, alarmPrefs.soundEnabled, showSystemWafathNotification]);
 
   useEffect(() => {
     return () => stopPrayerAlarmSound();
@@ -238,6 +427,7 @@ function PortalShell() {
   const handleLogout = () => {
     stopPrayerAlarmSound();
     setActiveAlarm(null);
+    setActiveWafathAlert(null);
     setSelectedVideo(null);
     setMobileMenuOpen(false);
     setAdminToken(null);
@@ -277,8 +467,9 @@ function PortalShell() {
   if (!isLoggedIn) {
     return (
       <div className="min-h-screen flex flex-col bg-[#FBF9F5] text-[#1C1917]">
+        <OfflineIndicator />
         <header className="sticky top-0 z-40 bg-[#FBF9F5]/95 backdrop-blur-sm border-b border-[#E7E2D8]">
-          <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
               <span className="font-serif text-xl font-bold tracking-tight text-[#1C1917] whitespace-nowrap shrink-0">
                 {t.brandShort}
@@ -287,7 +478,10 @@ function PortalShell() {
                 {t.mosqueName}
               </span>
             </div>
-            <div className="text-xs shrink-0">{languageSwitcher}</div>
+            <div className="flex items-center gap-2 text-xs shrink-0">
+              <PWAInstallButton compact />
+              {languageSwitcher}
+            </div>
           </div>
         </header>
 
@@ -319,6 +513,7 @@ function PortalShell() {
             members={data.members}
             leadership={data.leadership}
             announcements={data.announcements}
+            wafathAnnouncements={data.wafathAnnouncements}
             advertisements={data.advertisements}
             onAuthSuccess={handleAuthSuccess}
             onLogout={handleLogout}
@@ -331,7 +526,8 @@ function PortalShell() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FBF9F5] text-[#1C1917]">
+    <div className="min-h-screen flex flex-col bg-[#FBF9F5] text-[#1C1917] pb-16 md:pb-0">
+      <OfflineIndicator />
       {mapsQuotaExceeded && (
         <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
           <span>
@@ -351,7 +547,7 @@ function PortalShell() {
 
       {/* Strict 3-Zone Top Bar Contract */}
       <header className="sticky top-0 z-40 bg-[#FBF9F5]/95 backdrop-blur-sm border-b border-[#E7E2D8]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 md:h-16 flex items-center justify-between gap-4 sm:gap-8">
           <button
             type="button"
             onClick={() => navigate('home')}
@@ -446,7 +642,32 @@ function PortalShell() {
             {`${localizedOrg.mosqueName} · ${localizedOrg.location.city}`}
           </span>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <PWAInstallButton />
+
+            {typeof Notification !== 'undefined' && (
+              <button
+                type="button"
+                onClick={() => void requestPushPermission()}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  notificationPermission === 'granted'
+                    ? 'bg-[#14532D]/10 text-[#14532D] border-[#14532D]/30 font-medium'
+                    : notificationPermission === 'denied'
+                      ? 'bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]'
+                      : 'bg-white text-[#1C1917] border-[#E7E2D8] hover:bg-[#F7F4EE]'
+                }`}
+              >
+                <Bell className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>
+                  {notificationPermission === 'granted'
+                    ? t.pwa.pushActive
+                    : notificationPermission === 'denied'
+                      ? t.pwa.pushDenied
+                      : t.pwa.enablePush}
+                </span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => {
@@ -488,12 +709,14 @@ function PortalShell() {
             bayanVideos={data.bayanVideos}
             transactions={data.transactions}
             announcements={data.announcements}
+            wafathAnnouncements={data.wafathAnnouncements}
             leadership={data.leadership}
             charityProjects={data.charityProjects}
             advertisements={data.advertisements}
             onNavigate={navigate}
             onWatchBayan={(v) => setSelectedVideo(v)}
             onSelectDonationProject={(id) => setPreselectedProjectId(id)}
+            onOpenWafath={(w) => setActiveWafathAlert(w)}
           />
         )}
 
@@ -580,6 +803,7 @@ function PortalShell() {
             members={data.members}
             leadership={data.leadership}
             announcements={data.announcements}
+            wafathAnnouncements={data.wafathAnnouncements}
             advertisements={data.advertisements}
             onAuthSuccess={handleAuthSuccess}
             onLogout={handleLogout}
@@ -602,6 +826,17 @@ function PortalShell() {
             mosqueName={localizedOrg.mosqueName}
             onDismiss={handleDismissAlarm}
             onViewSchedule={() => navigate('prayers')}
+          />
+        )}
+
+        {activeWafathAlert && (
+          <WafathAlertModal
+            wafath={activeWafathAlert}
+            mosqueName={localizedOrg.mosqueName}
+            onDismiss={() => {
+              saveAckWafathKey(`${activeWafathAlert.id}:${activeWafathAlert.postedAt}`);
+              setActiveWafathAlert(null);
+            }}
           />
         )}
       </main>
@@ -644,6 +879,47 @@ function PortalShell() {
           </div>
         </div>
       </footer>
+
+      {/* Mobile App Bottom Tab Navigation (Thumb Zone) */}
+      <nav
+        aria-label="Mobile navigation"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#FBF9F5]/95 backdrop-blur-md border-t border-[#E7E2D8] pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="grid grid-cols-5 items-center h-15">
+          {(
+            [
+              { id: 'home', label: t.nav.home, icon: Home },
+              { id: 'prayers', label: t.nav.prayers, icon: Clock },
+              { id: 'bayan', label: t.nav.bayan, icon: PlaySquare },
+              { id: 'contributions', label: t.nav.contribute, icon: Heart },
+              { id: 'admin', label: t.nav.portal, icon: ShieldCheck },
+            ] as const
+          ).map((item) => {
+            const Icon = item.icon;
+            const isActive =
+              section === item.id ||
+              (item.id === 'contributions' && (section === 'contributions' || section === 'finance'));
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => navigate(item.id)}
+                className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-1 transition-colors cursor-pointer ${
+                  isActive ? 'text-[#14532D]' : 'text-[#57534E] hover:text-[#1C1917]'
+                }`}
+              >
+                <Icon
+                  className={`w-5 h-5 ${isActive ? 'stroke-[2.25]' : 'stroke-[1.75]'}`}
+                  aria-hidden="true"
+                />
+                <span className="text-[10px] font-medium tracking-tight truncate max-w-full">
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
     </div>
   );
 }

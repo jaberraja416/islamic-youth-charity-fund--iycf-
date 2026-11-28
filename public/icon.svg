@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#14532D" />
+  <rect x="28" y="28" width="456" height="456" rx="92" stroke="#FBF9F5" stroke-opacity="0.18" stroke-width="4" />
+  <path d="M256 96C202 96 158 140 158 194V364H354V194C354 140 310 96 256 96Z" fill="#FBF9F5" fill-opacity="0.12" stroke="#FBF9F5" stroke-width="10" />
+  <path d="M276 132C242 132 214 160 214 194C214 228 242 256 276 256C292 256 306 250 317 240C302 246 284 242 272 229C258 214 258 190 272 175C284 162 302 158 317 164C306 154 292 132 276 132Z" fill="#F59E0B" />
+  <text x="256" y="340" text-anchor="middle" font-family="Georgia, serif" font-weight="700" font-size="76" letter-spacing="4" fill="#FBF9F5">IYCF</text>
+</svg>

@@ -17,6 +17,7 @@ import type {
   OrganizationInfo,
   PrayerTiming,
   SectionKey,
+  WafathAnnouncement,
 } from '../types.ts';
 import { SafeImage } from './SafeImage.tsx';
 
@@ -26,12 +27,14 @@ interface HomeDashboardProps {
   bayanVideos: BayanVideo[];
   transactions: FinancialTransaction[];
   announcements: Announcement[];
+  wafathAnnouncements: WafathAnnouncement[];
   leadership: LeadershipMember[];
   charityProjects: CharityProject[];
   advertisements: Advertisement[];
   onNavigate: (section: SectionKey) => void;
   onWatchBayan: (video: BayanVideo) => void;
   onSelectDonationProject: (projectId: string) => void;
+  onOpenWafath: (wafath: WafathAnnouncement) => void;
 }
 
 function getNextPrayerId(timings: PrayerTiming[]): string {
@@ -52,12 +55,14 @@ export function HomeDashboard({
   bayanVideos,
   transactions,
   announcements,
+  wafathAnnouncements,
   leadership,
   charityProjects,
   advertisements,
   onNavigate,
   onWatchBayan,
   onSelectDonationProject,
+  onOpenWafath,
 }: HomeDashboardProps) {
   const { t, loc, prayerLabel, roleLabel } = useLanguage();
 
@@ -72,11 +77,37 @@ export function HomeDashboard({
   const nextPrayer = prayerTimings.find((p) => p.id === nextPrayerId) || prayerTimings[0];
   const latestBayans = bayanVideos.slice(0, 2);
   const spotlightAd = advertisements.find((a) => a.active && a.slotType === 'Home Spotlight') || advertisements[0];
+  const latestWafath = wafathAnnouncements[0] || null;
 
   return (
-    <div className="space-y-16 pb-16">
+    <div className="space-y-12 sm:space-y-16 pb-16">
+      {latestWafath && (
+        <section className="pt-6">
+          <div className="bg-[#1C1917] text-white rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <p className="text-[11px] uppercase tracking-widest text-[#F59E0B] font-semibold">
+                {t.wafath.latestBannerTitle} · {t.wafath.verseSubtitle}
+              </p>
+              <h2 className="font-serif text-xl font-semibold text-white">
+                {latestWafath.deceasedName}
+              </h2>
+              <p className="text-xs sm:text-sm text-white/80 font-mono tabular-nums">
+                {t.wafath.janazahLabel}: {latestWafath.janazahDate} · {latestWafath.janazahTime} · {latestWafath.area}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onOpenWafath(latestWafath)}
+              className="min-h-[44px] px-4 py-2.5 text-xs font-semibold text-[#1C1917] bg-white rounded-xl hover:bg-[#F7F4EE] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {t.wafath.viewDetails}
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* Institutional Hero Split */}
-      <section className="pt-8 lg:pt-12">
+      <section className={latestWafath ? 'pt-2' : 'pt-8 lg:pt-12'}>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
           <div className="lg:col-span-6 flex flex-col justify-between py-2">
             <div>

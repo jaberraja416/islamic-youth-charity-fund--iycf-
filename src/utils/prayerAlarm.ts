@@ -146,6 +146,32 @@ export function stopPrayerAlarmSound(): void {
   }
 }
 
+export function playWafathNotificationTone(): void {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  if (ctx.state === 'suspended') {
+    void ctx.resume().catch(() => undefined);
+  }
+  const now = ctx.currentTime;
+  const tones = [
+    { freq: 440, start: 0, duration: 0.45 },
+    { freq: 523.25, start: 0.25, duration: 0.65 },
+  ];
+  for (const t of tones) {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(t.freq, now + t.start);
+    gain.gain.setValueAtTime(0.0001, now + t.start);
+    gain.gain.exponentialRampToValueAtTime(0.18, now + t.start + 0.04);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + t.start + t.duration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now + t.start);
+    osc.stop(now + t.start + t.duration + 0.04);
+  }
+}
+
 function normalizeTimeHHMM(raw: string): string {
   const match = raw.trim().match(/^(\d{1,2}):(\d{2})/);
   if (!match) return '';

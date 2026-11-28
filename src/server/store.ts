@@ -12,6 +12,7 @@ import type {
   Member,
   OrganizationInfo,
   PrayerTiming,
+  WafathAnnouncement,
 } from '../types.ts';
 
 export interface MemberAccountRecord {
@@ -54,6 +55,7 @@ export interface DemoState {
   members: Member[];
   leadership: LeadershipMember[];
   announcements: Announcement[];
+  wafathAnnouncements: WafathAnnouncement[];
   advertisements: Advertisement[];
 }
 
@@ -657,6 +659,21 @@ function createDemoState(): DemoState {
         category: 'Education',
         body: 'All youth and students are invited after Isha Salah (7:55 PM) for a 25-minute interactive Tafsir and career Q&A session with Moulavi Abdul Rahman.',
         pinned: false,
+      },
+    ],
+    wafathAnnouncements: [
+      {
+        id: 'wafath-demo-1',
+        deceasedName: 'Marhum Haji K. Mohamed Ismail',
+        relationOrParent: 'S/O Late K. Kader Mohideen',
+        age: 74,
+        area: 'Indhra Nagar, Ponnamaravathy',
+        janazahDate: '2026-11-26',
+        janazahTime: 'After Asr (4:15 PM)',
+        burialPlace: 'Ponnamaravathy Muslim Kabarasthan',
+        notes: 'Namaz-e-Janazah will be offered at Mu\'aath Ibnu Jabal (Rali) Jumma Pallivasal courtyard. Kindly remember him in your duas.',
+        postedBy: 'IYCF Secretary',
+        postedAt: '2026-11-26T08:30:00Z',
       },
     ],
     advertisements: [

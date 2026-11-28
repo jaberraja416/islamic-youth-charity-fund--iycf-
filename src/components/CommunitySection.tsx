@@ -283,13 +283,15 @@ export function CommunitySection({
                 {t.community.sponsorCtaDesc}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={onOpenAdmin}
-              className="px-4 py-2.5 text-xs font-semibold text-white bg-[#14532D] rounded-lg hover:bg-[#166534] whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              {t.community.manageSlotsBtn}
-            </button>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={onOpenAdmin}
+                className="px-4 py-2.5 text-xs font-semibold text-white bg-[#14532D] rounded-lg hover:bg-[#166534] whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {t.community.manageSlotsBtn}
+              </button>
+            )}
           </div>
         </div>
       )}

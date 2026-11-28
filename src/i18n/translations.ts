@@ -428,6 +428,51 @@ export interface Translations {
     retry: string;
     loadError: string;
   };
+  pwa: {
+    installApp: string;
+    installIos: string;
+    iosGuideTitle: string;
+    iosStep1: string;
+    iosStep2: string;
+    offlineBanner: string;
+    enablePush: string;
+    pushActive: string;
+    pushDenied: string;
+  };
+  wafath: {
+    kicker: string;
+    arabicVerse: string;
+    verseSubtitle: string;
+    livePushBadge: string;
+    janazahLabel: string;
+    burialLabel: string;
+    areaLabel: string;
+    ageYears: string;
+    postedBy: string;
+    acknowledgeBtn: string;
+    shareWafathBtn: string;
+    tabLabel: string;
+    adminTitle: string;
+    adminSub: string;
+    deceasedPlaceholder: string;
+    relationPlaceholder: string;
+    agePlaceholder: string;
+    areaPlaceholder: string;
+    janazahDateLabel: string;
+    janazahTimePlaceholder: string;
+    burialPlaceholder: string;
+    notesPlaceholder: string;
+    postPushBtn: string;
+    updatePushBtn: string;
+    cancelEditBtn: string;
+    editBtn: string;
+    pushOnUpdateLabel: string;
+    adminPstOnlyNotice: string;
+    historyTitle: string;
+    emptyHistory: string;
+    latestBannerTitle: string;
+    viewDetails: string;
+  };
 }
 
 export const TRANSLATIONS: Record<Language, Translations> = {
@@ -879,6 +924,52 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       retry: 'Retry',
       loadError: 'Failed to load portal data.',
     },
+    pwa: {
+      installApp: 'Install App',
+      installIos: 'Add App',
+      iosGuideTitle: 'Install IYCF Mobile App on iPhone / iPad',
+      iosStep1: '1. Tap the Share button in the Safari toolbar.',
+      iosStep2: '2. Scroll down and tap "Add to Home Screen".',
+      offlineBanner: 'Offline Mode — Showing cached community data.',
+      enablePush: 'Enable Push Alerts',
+      pushActive: 'Push Alerts On',
+      pushDenied: 'Alerts Blocked',
+    },
+    wafath: {
+      kicker: 'Wafath & Janazah Notice',
+      arabicVerse: 'إِنَّا لِلَّٰهِ وَإِنَّا إِلَيْهِ رَاجِعُونَ',
+      verseSubtitle: 'Inna Lillahi Wa Inna Ilayhi Raji\'un',
+      livePushBadge: 'Community Push Alert',
+      janazahLabel: 'Namaz-e-Janazah',
+      burialLabel: 'Burial Place',
+      areaLabel: 'Residence / Area',
+      ageYears: 'yrs',
+      postedBy: 'Posted by',
+      acknowledgeBtn: 'Make Dua & Close',
+      shareWafathBtn: 'Share Notice',
+      tabLabel: 'Wafath News',
+      adminTitle: 'Post Wafath (Death News) & Notify All Users',
+      adminSub:
+        'Publishing a Wafath notice immediately pushes a live notification to all active community app users.',
+      deceasedPlaceholder: 'Deceased full name (e.g., Marhum Haji...)',
+      relationPlaceholder: 'S/O, W/O, or D/O family reference',
+      agePlaceholder: 'Age',
+      areaPlaceholder: 'Area (e.g., Indhra Nagar, Ponnamaravathy)',
+      janazahDateLabel: 'Janazah Date',
+      janazahTimePlaceholder: 'Janazah Time (e.g., After Asr · 4:15 PM)',
+      burialPlaceholder: 'Kabarasthan / Burial place',
+      notesPlaceholder: 'Additional Janazah instructions or dua request...',
+      postPushBtn: 'Post Wafath News & Push Notify All Users',
+      updatePushBtn: 'Save Changes & Push Update',
+      cancelEditBtn: 'Cancel Edit',
+      editBtn: 'Edit',
+      pushOnUpdateLabel: 'Push pop-up notification to all users when saving',
+      adminPstOnlyNotice: 'Only Admin and PST office bearers can add, edit, or remove Wafath notices.',
+      historyTitle: 'Published Wafath Notices',
+      emptyHistory: 'No Wafath notices posted yet.',
+      latestBannerTitle: 'Latest Wafath (Janazah) Notice',
+      viewDetails: 'View Details',
+    },
   },
   ta: {
     brandShort: 'IYCF',
@@ -1327,6 +1418,52 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       loading: 'இஸ்லாமிய இளைஞர் நல நிதி தளம் ஏற்றப்படுகிறது...',
       retry: 'மீண்டும் முயற்சி',
       loadError: 'தகவல்களை ஏற்ற முடியவில்லை.',
+    },
+    pwa: {
+      installApp: 'செயலி நிறுவுக',
+      installIos: 'முகப்பில் சேர்',
+      iosGuideTitle: 'iPhone / iPad-ல் IYCF மொபைல் செயலியை நிறுவ',
+      iosStep1: '1. Safari கீழே உள்ள பகிர் (Share) பொத்தானைத் தட்டவும்.',
+      iosStep2: '2. கீழே சென்று "Add to Home Screen" என்பதைத் தேர்ந்தெடுக்கவும்.',
+      offlineBanner: 'இணையம் இல்லை — சேமிக்கப்பட்ட தகவல்கள் காட்டப்படுகின்றன.',
+      enablePush: 'அறிவிப்பை இயக்கு',
+      pushActive: 'புஷ் அறிவிப்பு செயலில்',
+      pushDenied: 'அறிவிப்பு தடுக்கப்பட்டது',
+    },
+    wafath: {
+      kicker: 'வஃபாத் & ஜனாஸா அறிவிப்பு',
+      arabicVerse: 'إِنَّا لِلَّٰهِ وَإِنَّا إِلَيْهِ رَاجِعُونَ',
+      verseSubtitle: 'இன்னா லில்லாஹி வ இன்னா இலைஹி ராஜிஊன்',
+      livePushBadge: 'உடனடி சமூக அறிவிப்பு',
+      janazahLabel: 'ஜனாஸா தொழுகை',
+      burialLabel: 'நல்லடக்க இடம்',
+      areaLabel: 'பகுதி / முகவரி',
+      ageYears: 'வயது',
+      postedBy: 'வெளியிட்டவர்',
+      acknowledgeBtn: 'துஆ செய்து மூடு',
+      shareWafathBtn: 'செய்தியைப் பகிர்',
+      tabLabel: 'வஃபாத் செய்தி',
+      adminTitle: 'வஃபாத் (மரண செய்தி) பதிவிட்டு அனைவருக்கும் அனுப்புக',
+      adminSub:
+        'வஃபாத் செய்தியை வெளியிட்டவுடன் செயலியில் உள்ள அனைத்து உறுப்பினர்கள் மற்றும் பொதுமக்களுக்கும் உடனடி புஷ் அறிவிப்பு செல்லும்.',
+      deceasedPlaceholder: 'மறைந்தவரின் முழுப் பெயர்',
+      relationPlaceholder: 'தந்தை / கணவர் பெயர் விவரம்',
+      agePlaceholder: 'வயது',
+      areaPlaceholder: 'பகுதி (எ.கா. இந்திரா நகர், பொன்னமராவதி)',
+      janazahDateLabel: 'ஜனாஸா தேதி',
+      janazahTimePlaceholder: 'ஜனாஸா நேரம் (எ.கா. அஸருக்குப் பின் · 4:15 PM)',
+      burialPlaceholder: 'கப்ரஸ்தான் / அடக்க இடம்',
+      notesPlaceholder: 'கூடுதல் ஜனாஸா விவரங்கள் அல்லது துஆ வேண்டுகோள்...',
+      postPushBtn: 'வஃபாத் செய்தியை வெளியிட்டு அனைவருக்கும் புஷ் அறிவிப்பு அனுப்பு',
+      updatePushBtn: 'மாற்றங்களைச் சேமித்து அறிவிப்பை அனுப்பு',
+      cancelEditBtn: 'திருத்தத்தை ரத்து செய்',
+      editBtn: 'திருத்து',
+      pushOnUpdateLabel: 'சேமிக்கும்போது அனைத்து பயனர்களுக்கும் பாப்-அப் அறிவிப்பை அனுப்பு',
+      adminPstOnlyNotice: 'Admin மற்றும் PST பொறுப்பாளர்கள் மட்டுமே வஃபாத் செய்தியைச் சேர்க்க, திருத்த அல்லது நீக்க முடியும்.',
+      historyTitle: 'வெளியிடப்பட்ட வஃபாத் அறிவிப்புகள்',
+      emptyHistory: 'இன்னும் வஃபாத் அறிவிப்புகள் வெளியிடப்படவில்லை.',
+      latestBannerTitle: 'சமீபத்திய வஃபாத் (ஜனாஸா) அறிவிப்பு',
+      viewDetails: 'முழு விவரம்',
     },
   },
 };

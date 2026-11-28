@@ -8,6 +8,7 @@ import {
   KeyRound,
   Lock,
   LogOut,
+  Pencil,
   Plus,
   RotateCcw,
   ShieldCheck,
@@ -33,10 +34,12 @@ import type {
   OrganizationInfo,
   PrayerTiming,
   SectionKey,
+  WafathAnnouncement,
 } from '../types.ts';
 
 type AdminTab =
   | 'overview'
+  | 'wafath'
   | 'bayan'
   | 'prayers'
   | 'about'
@@ -60,6 +63,7 @@ interface AdminDashboardProps {
   members: Member[];
   leadership: LeadershipMember[];
   announcements: Announcement[];
+  wafathAnnouncements: WafathAnnouncement[];
   advertisements: Advertisement[];
   onAuthSuccess: (token: string) => Promise<void>;
   onLogout: () => void;
@@ -79,6 +83,7 @@ export function AdminDashboard({
   auditLogs,
   members,
   leadership,
+  wafathAnnouncements,
   advertisements,
   onAuthSuccess,
   onLogout,
@@ -182,6 +187,19 @@ export function AdminDashboard({
   const [annTitle, setAnnTitle] = useState('');
   const [annCat, setAnnCat] = useState('Mosque Notice');
   const [annBody, setAnnBody] = useState('');
+
+  // Wafath (Death News) Form State
+  const [wafathName, setWafathName] = useState('');
+  const [wafathRelation, setWafathRelation] = useState('');
+  const [wafathAge, setWafathAge] = useState('');
+  const [wafathArea, setWafathArea] = useState('Indhra Nagar, Ponnamaravathy');
+  const [wafathDate, setWafathDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [wafathTime, setWafathTime] = useState('');
+  const [wafathBurial, setWafathBurial] = useState('Ponnamaravathy Muslim Kabarasthan');
+  const [wafathNotes, setWafathNotes] = useState('');
+  const [wafathSubmitting, setWafathSubmitting] = useState(false);
+  const [editingWafathId, setEditingWafathId] = useState<string | null>(null);
+  const [wafathPushOnUpdate, setWafathPushOnUpdate] = useState(true);
 
   const flash = (msg: string) => {
     setStatusMessage(msg);
@@ -1379,6 +1397,7 @@ export function AdminDashboard({
 
   const tabs: { id: AdminTab; label: string }[] = [
     { id: 'overview', label: t.admin.tabs.overview },
+    { id: 'wafath', label: `${t.wafath.tabLabel} (${wafathAnnouncements.length})` },
     { id: 'contributions', label: `${t.admin.tabs.contributions} (${pendingContributions.length})` },
     { id: 'finance', label: t.admin.tabs.finance },
     { id: 'prayers', label: t.admin.tabs.prayers },
@@ -1551,6 +1570,270 @@ export function AdminDashboard({
                 </div>
               ))}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* WAFATH (DEATH NEWS) & PUSH NOTIFICATION — ADMIN & PST ONLY */}
+      {activeTab === 'wafath' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setWafathSubmitting(true);
+              try {
+                if (editingWafathId) {
+                  const res = (await apiCall(`/api/admin/wafath/${editingWafathId}`, 'PUT', {
+                    deceasedName: wafathName,
+                    relationOrParent: wafathRelation,
+                    age: wafathAge ? Number(wafathAge) : null,
+                    area: wafathArea,
+                    janazahDate: wafathDate,
+                    janazahTime: wafathTime,
+                    burialPlace: wafathBurial,
+                    notes: wafathNotes,
+                    pushAlert: wafathPushOnUpdate,
+                  })) as { wafath: WafathAnnouncement; notifiedClients: number };
+                  setEditingWafathId(null);
+                  setWafathName('');
+                  setWafathRelation('');
+                  setWafathAge('');
+                  setWafathTime('');
+                  setWafathNotes('');
+                  await onRefresh();
+                  flash(
+                    `Updated Wafath notice for ${res.wafath.deceasedName}${wafathPushOnUpdate ? ` & pushed pop-up notification to ${res.notifiedClients} active user connection(s).` : '.'}`
+                  );
+                } else {
+                  const res = (await apiCall('/api/admin/wafath', 'POST', {
+                    deceasedName: wafathName,
+                    relationOrParent: wafathRelation,
+                    age: wafathAge ? Number(wafathAge) : null,
+                    area: wafathArea,
+                    janazahDate: wafathDate,
+                    janazahTime: wafathTime,
+                    burialPlace: wafathBurial,
+                    notes: wafathNotes,
+                  })) as { wafath: WafathAnnouncement; notifiedClients: number };
+                  setWafathName('');
+                  setWafathRelation('');
+                  setWafathAge('');
+                  setWafathTime('');
+                  setWafathNotes('');
+                  await onRefresh();
+                  flash(
+                    `Wafath notice posted for ${res.wafath.deceasedName} & push-notified to ${res.notifiedClients} active user connection(s).`
+                  );
+                }
+              } catch (err: unknown) {
+                flash(err instanceof Error ? err.message : 'Unable to save Wafath notice.');
+              } finally {
+                setWafathSubmitting(false);
+              }
+            }}
+            className="lg:col-span-6 bg-white border border-[#E7E2D8] rounded-xl p-6 space-y-4"
+          >
+            <div>
+              <p className="text-xs font-medium uppercase tracking-widest text-[#78350F]">
+                {t.wafath.kicker}
+              </p>
+              <h2 className="font-serif text-xl font-semibold text-[#1C1917] mt-1">
+                {t.wafath.adminTitle}
+              </h2>
+              <p className="text-xs text-[#57534E] mt-1">{t.wafath.adminSub}</p>
+              <p className="text-[11px] text-[#14532D] font-medium mt-1">
+                {t.wafath.adminPstOnlyNotice}
+              </p>
+            </div>
+
+            <input
+              type="text"
+              required
+              value={wafathName}
+              onChange={(e) => setWafathName(e.target.value)}
+              placeholder={t.wafath.deceasedPlaceholder}
+              className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E7E2D8] rounded-lg focus:outline-none focus:border-[#14532D]"
+            />
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <input
+                type="text"
+                value={wafathRelation}
+                onChange={(e) => setWafathRelation(e.target.value)}
+                placeholder={t.wafath.relationPlaceholder}
+                className="sm:col-span-2 w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E7E2D8] rounded-lg focus:outline-none focus:border-[#14532D]"
+              />
+              <input
+                type="number"
+                min={0}
+                max={125}
+                value={wafathAge}
+                onChange={(e) => setWafathAge(e.target.value)}
+                placeholder={t.wafath.agePlaceholder}
+                className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#FBF9F5] border border-[#E7E2D8] rounded-lg focus:outline-none focus:border-[#14532D]"
+              />
+            </div>
+
+            <input
+              type="text"
+              value={wafathArea}
+              onChange={(e) => setWafathArea(e.target.value)}
+              placeholder={t.wafath.areaPlaceholder}
+              className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E7E2D8] rounded-lg focus:outline-none focus:border-[#14532D]"
+            />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-medium text-[#57534E] mb-1">
+                  {t.wafath.janazahDateLabel}
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={wafathDate}
+                  onChange={(e) => setWafathDate(e.target.value)}
+                  className="w-full px-3.5 py-2 text-sm font-mono bg-[#FBF9F5] border border-[#E7E2D8] rounded-lg focus:outline-none focus:border-[#14532D]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-medium text-[#57534E] mb-1">
+                  {t.wafath.janazahLabel} *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={wafathTime}
+                  onChange={(e) => setWafathTime(e.target.value)}
+                  placeholder={t.wafath.janazahTimePlaceholder}
+                  className="w-full px-3.5 py-2 text-sm bg-[#FBF9F5] border border-[#E7E2D8] rounded-lg focus:outline-none focus:border-[#14532D]"
+                />
+              </div>
+            </div>
+
+            <input
+              type="text"
+              value={wafathBurial}
+              onChange={(e) => setWafathBurial(e.target.value)}
+              placeholder={t.wafath.burialPlaceholder}
+              className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E7E2D8] rounded-lg focus:outline-none focus:border-[#14532D]"
+            />
+
+            <textarea
+              rows={3}
+              value={wafathNotes}
+              onChange={(e) => setWafathNotes(e.target.value)}
+              placeholder={t.wafath.notesPlaceholder}
+              className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E7E2D8] rounded-lg focus:outline-none focus:border-[#14532D]"
+            />
+
+            {editingWafathId && (
+              <label className="flex items-center gap-2 text-xs text-[#44403C]">
+                <input
+                  type="checkbox"
+                  checked={wafathPushOnUpdate}
+                  onChange={(e) => setWafathPushOnUpdate(e.target.checked)}
+                  className="accent-[#14532D]"
+                />
+                {t.wafath.pushOnUpdateLabel}
+              </label>
+            )}
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="submit"
+                disabled={wafathSubmitting}
+                className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 py-2.5 px-4 text-xs sm:text-sm font-semibold text-white bg-[#1C1917] rounded-lg hover:bg-[#292524] cursor-pointer disabled:opacity-60"
+              >
+                <Bell className="w-4 h-4" aria-hidden="true" />
+                {editingWafathId ? t.wafath.updatePushBtn : t.wafath.postPushBtn}
+              </button>
+              {editingWafathId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingWafathId(null);
+                    setWafathName('');
+                    setWafathRelation('');
+                    setWafathAge('');
+                    setWafathArea('Indhra Nagar, Ponnamaravathy');
+                    setWafathDate(new Date().toISOString().slice(0, 10));
+                    setWafathTime('');
+                    setWafathBurial('Ponnamaravathy Muslim Kabarasthan');
+                    setWafathNotes('');
+                  }}
+                  className="min-h-[44px] px-4 py-2.5 text-xs font-medium text-[#44403C] bg-[#F7F4EE] border border-[#E7E2D8] rounded-lg hover:bg-[#EFECE4] cursor-pointer"
+                >
+                  {t.wafath.cancelEditBtn}
+                </button>
+              )}
+            </div>
+          </form>
+
+          <div className="lg:col-span-6 bg-white border border-[#E7E2D8] rounded-xl p-6 space-y-4">
+            <h2 className="font-serif text-xl font-semibold text-[#1C1917]">
+              {t.wafath.historyTitle} ({wafathAnnouncements.length})
+            </h2>
+            {wafathAnnouncements.length === 0 ? (
+              <p className="text-sm text-[#78716C] py-6">{t.wafath.emptyHistory}</p>
+            ) : (
+              <div className="divide-y divide-[#F1EDE5]">
+                {wafathAnnouncements.map((w) => (
+                  <div key={w.id} className="py-4 flex items-start justify-between gap-4">
+                    <div className="space-y-1">
+                      <p className="font-serif text-base font-semibold text-[#1C1917]">
+                        {w.deceasedName}
+                      </p>
+                      <p className="text-xs text-[#57534E]">
+                        {[w.relationOrParent, w.age !== null ? `${w.age} ${t.wafath.ageYears}` : null, w.area]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </p>
+                      <p className="text-xs font-mono tabular-nums text-[#14532D] font-medium">
+                        {t.wafath.janazahLabel}: {w.janazahDate} · {w.janazahTime}
+                      </p>
+                      <p className="text-xs text-[#78716C]">{w.burialPlace}</p>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingWafathId(w.id);
+                          setWafathName(w.deceasedName);
+                          setWafathRelation(w.relationOrParent);
+                          setWafathAge(w.age !== null ? String(w.age) : '');
+                          setWafathArea(w.area);
+                          setWafathDate(w.janazahDate);
+                          setWafathTime(w.janazahTime);
+                          setWafathBurial(w.burialPlace);
+                          setWafathNotes(w.notes);
+                          setWafathPushOnUpdate(true);
+                        }}
+                        aria-label={`${t.wafath.editBtn} ${w.deceasedName}`}
+                        className="min-h-[40px] px-2.5 inline-flex items-center gap-1 text-xs font-medium text-[#14532D] hover:bg-[#14532D]/10 rounded-lg cursor-pointer"
+                      >
+                        <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{t.wafath.editBtn}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await apiCall(`/api/admin/wafath/${w.id}`, 'DELETE');
+                          if (editingWafathId === w.id) {
+                            setEditingWafathId(null);
+                          }
+                          await onRefresh();
+                          flash('Wafath notice removed.');
+                        }}
+                        aria-label={`Delete ${w.deceasedName}`}
+                        className="min-h-[40px] min-w-[40px] flex items-center justify-center text-[#9A3412] hover:bg-[#FEF2F2] rounded-lg cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}

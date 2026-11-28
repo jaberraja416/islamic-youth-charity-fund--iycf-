@@ -2,7 +2,7 @@ import 'dotenv/config';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import express from 'express';
+import express, { type Response } from 'express';
 import { createServer as createViteServer } from 'vite';
 import {
   extractAuthUser,
@@ -11,6 +11,7 @@ import {
   requireManagementAccess,
   requireMemberAccess,
   signAuthToken,
+  verifyAuthToken,
   verifyPasswordHash,
   verifyPlainPasscode,
   type AuthRequest,
@@ -24,7 +25,7 @@ import {
   sanitizeUrl,
   saveState,
 } from './src/server/store.ts';
-import type { Member } from './src/types.ts';
+import type { Member, WafathAnnouncement } from './src/types.ts';
 
 const PORT = Number(process.env.PORT || 3000);
 
@@ -36,6 +37,28 @@ const VIDEO_MIME_BY_EXT: Record<string, string> = {
   mov: 'video/quicktime',
 };
 const inMemoryDemoVideos = new Map<string, { buf: Buffer; mime: string }>();
+
+interface SseClient {
+  id: string;
+  res: Response;
+  userSub: string;
+}
+
+const sseClients = new Set<SseClient>();
+
+function broadcastNotification(eventName: string, payload: unknown): number {
+  const serialized = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
+  let delivered = 0;
+  for (const client of sseClients) {
+    try {
+      client.res.write(serialized);
+      delivered += 1;
+    } catch {
+      sseClients.delete(client);
+    }
+  }
+  return delivered;
+}
 
 function hasManagementAccess(user: AuthUser | null): boolean {
   return Boolean(user && (user.role === 'admin' || user.role === 'pst'));
@@ -121,6 +144,7 @@ async function startServer() {
         members: [],
         leadership: [],
         announcements: [],
+        wafathAnnouncements: [],
         advertisements: [],
         mapsApiKey: '',
         auth: getAuthStatus(null),
@@ -151,11 +175,51 @@ async function startServer() {
       members: redactMembersForPublic(state.members, isManager),
       leadership: state.leadership,
       announcements: state.announcements,
+      wafathAnnouncements: state.wafathAnnouncements,
       advertisements: isManager
         ? state.advertisements
         : state.advertisements.filter((a) => a.active),
       mapsApiKey,
       auth: getAuthStatus(authUser),
+    });
+  });
+
+  // Real-time Push Notification Stream (SSE) for all authenticated users
+  app.get('/api/notifications/stream', (req, res) => {
+    const queryToken = typeof req.query.token === 'string' ? req.query.token.trim() : '';
+    const authUser = queryToken ? verifyAuthToken(queryToken) : extractAuthUser(req);
+    if (!authUser) {
+      res.status(401).json({ error: 'Authentication required for live notification stream.' });
+      return;
+    }
+
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+
+    const client: SseClient = {
+      id: crypto.randomBytes(6).toString('hex'),
+      res,
+      userSub: authUser.sub,
+    };
+    sseClients.add(client);
+
+    res.write(`event: connected\ndata: ${JSON.stringify({ ok: true, activeUsers: sseClients.size })}\n\n`);
+
+    const keepAlive = setInterval(() => {
+      try {
+        res.write(': ping\n\n');
+      } catch {
+        clearInterval(keepAlive);
+        sseClients.delete(client);
+      }
+    }, 25000);
+
+    req.on('close', () => {
+      clearInterval(keepAlive);
+      sseClients.delete(client);
     });
   });
 
@@ -1209,6 +1273,136 @@ async function startServer() {
     state.announcements.unshift(ann);
     saveState(state);
     res.status(201).json(ann);
+  });
+
+  // Wafath (Death News) Posting + Real-Time Push Notification Broadcast to All Users
+  app.post('/api/admin/wafath', requireManagementAccess, (req: AuthRequest, res) => {
+    const deceasedName = sanitizeText(req.body?.deceasedName, 140);
+    const relationOrParent = sanitizeText(req.body?.relationOrParent, 140);
+    const ageRaw = req.body?.age;
+    const ageNum = ageRaw !== '' && ageRaw !== null && ageRaw !== undefined ? Number(ageRaw) : NaN;
+    const age = Number.isFinite(ageNum) && ageNum >= 0 && ageNum <= 125 ? Math.round(ageNum) : null;
+    const area = sanitizeText(req.body?.area, 140) || 'Indhra Nagar, Ponnamaravathy';
+    const janazahDate = sanitizeText(req.body?.janazahDate, 30) || new Date().toISOString().slice(0, 10);
+    const janazahTime = sanitizeText(req.body?.janazahTime, 80);
+    const burialPlace =
+      sanitizeText(req.body?.burialPlace, 140) || 'Ponnamaravathy Muslim Kabarasthan';
+    const notes = sanitizeText(req.body?.notes, 500);
+
+    if (!deceasedName || !janazahTime) {
+      res.status(400).json({ error: 'Deceased name and Namaz-e-Janazah timing are required.' });
+      return;
+    }
+
+    const state = getState();
+    const wafath: WafathAnnouncement = {
+      id: `wafath-${crypto.randomBytes(4).toString('hex')}`,
+      deceasedName,
+      relationOrParent,
+      age,
+      area,
+      janazahDate,
+      janazahTime,
+      burialPlace,
+      notes:
+        notes ||
+        "Namaz-e-Janazah will be offered at Mu'aath Ibnu Jabal (Rali) Jumma Pallivasal. Kindly make dua for Maghfirah.",
+      postedBy: req.authUser?.sub || 'IYCF Admin',
+      postedAt: new Date().toISOString(),
+    };
+
+    state.wafathAnnouncements.unshift(wafath);
+    appendAuditLog(state, {
+      actor: req.authUser?.sub || 'IYCF Admin',
+      action: 'POST_WAFATH_NEWS',
+      entityType: 'wafath',
+      entityId: wafath.id,
+      summary: `Posted Wafath notice for ${wafath.deceasedName} (Janazah: ${wafath.janazahDate} ${wafath.janazahTime}) and pushed notification to community.`,
+    });
+    saveState(state);
+
+    const notifiedClients = broadcastNotification('wafath:posted', {
+      wafath,
+    });
+
+    res.status(201).json({ wafath, notifiedClients });
+  });
+
+  app.put('/api/admin/wafath/:id', requireManagementAccess, (req: AuthRequest, res) => {
+    const state = getState();
+    const wafath = state.wafathAnnouncements.find((w) => w.id === req.params.id);
+    if (!wafath) {
+      res.status(404).json({ error: 'Wafath announcement not found.' });
+      return;
+    }
+
+    const deceasedName = sanitizeText(req.body?.deceasedName, 140);
+    const relationOrParent = sanitizeText(req.body?.relationOrParent, 140);
+    const ageRaw = req.body?.age;
+    const ageNum = ageRaw !== '' && ageRaw !== null && ageRaw !== undefined ? Number(ageRaw) : NaN;
+    const age = Number.isFinite(ageNum) && ageNum >= 0 && ageNum <= 125 ? Math.round(ageNum) : null;
+    const area = sanitizeText(req.body?.area, 140) || wafath.area;
+    const janazahDate = sanitizeText(req.body?.janazahDate, 30) || wafath.janazahDate;
+    const janazahTime = sanitizeText(req.body?.janazahTime, 80);
+    const burialPlace = sanitizeText(req.body?.burialPlace, 140) || wafath.burialPlace;
+    const notes = sanitizeText(req.body?.notes, 500);
+    const pushAlert = req.body?.pushAlert !== false;
+
+    if (!deceasedName || !janazahTime) {
+      res.status(400).json({ error: 'Deceased name and Namaz-e-Janazah timing are required.' });
+      return;
+    }
+
+    wafath.deceasedName = deceasedName;
+    wafath.relationOrParent = relationOrParent;
+    wafath.age = age;
+    wafath.area = area;
+    wafath.janazahDate = janazahDate;
+    wafath.janazahTime = janazahTime;
+    wafath.burialPlace = burialPlace;
+    wafath.notes =
+      notes ||
+      "Namaz-e-Janazah will be offered at Mu'aath Ibnu Jabal (Rali) Jumma Pallivasal. Kindly make dua for Maghfirah.";
+    wafath.postedBy = req.authUser?.sub || wafath.postedBy;
+    if (pushAlert) {
+      wafath.postedAt = new Date().toISOString();
+    }
+
+    appendAuditLog(state, {
+      actor: req.authUser?.sub || 'IYCF Admin',
+      action: 'EDIT_WAFATH_NEWS',
+      entityType: 'wafath',
+      entityId: wafath.id,
+      summary: `Updated Wafath notice for ${wafath.deceasedName} (Janazah: ${wafath.janazahDate} ${wafath.janazahTime}).`,
+    });
+    saveState(state);
+
+    const notifiedClients = broadcastNotification('wafath:updated', {
+      wafath,
+      pushAlert,
+    });
+
+    res.json({ wafath, notifiedClients });
+  });
+
+  app.delete('/api/admin/wafath/:id', requireManagementAccess, (req: AuthRequest, res) => {
+    const state = getState();
+    const idx = state.wafathAnnouncements.findIndex((w) => w.id === req.params.id);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Wafath announcement not found.' });
+      return;
+    }
+    const [removed] = state.wafathAnnouncements.splice(idx, 1);
+    appendAuditLog(state, {
+      actor: req.authUser?.sub || 'IYCF Admin',
+      action: 'DELETE_WAFATH_NEWS',
+      entityType: 'wafath',
+      entityId: removed.id,
+      summary: `Removed Wafath notice for ${removed.deceasedName}.`,
+    });
+    saveState(state);
+    broadcastNotification('wafath:deleted', { id: removed.id });
+    res.json({ ok: true });
   });
 
   // Advertisements & Sponsorships
