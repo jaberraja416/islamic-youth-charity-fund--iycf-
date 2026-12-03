@@ -123,35 +123,10 @@ async function startServer() {
     res.send(stored.buf);
   });
 
-  // Bootstrap payload: return only login-gate branding before authentication; unlock all portals once signed in
+  // Bootstrap payload: return public community data immediately; include private/unredacted fields only for authorized managers
   app.get('/api/bootstrap', (req, res) => {
     const authUser = extractAuthUser(req);
     const state = getState();
-
-    if (!authUser) {
-      res.json({
-        organization: {
-          ...state.organization,
-          upiId: '',
-        },
-        prayerTimings: [],
-        bayanVideos: [],
-        achievements: [],
-        charityProjects: [],
-        contributions: [],
-        transactions: [],
-        auditLogs: [],
-        members: [],
-        leadership: [],
-        announcements: [],
-        wafathAnnouncements: [],
-        advertisements: [],
-        mapsApiKey: '',
-        auth: getAuthStatus(null),
-      });
-      return;
-    }
-
     const isManager = hasManagementAccess(authUser);
     const mapsApiKey =
       process.env.VITE_GOOGLE_MAPS_API_KEY?.trim() ||
@@ -724,13 +699,8 @@ async function startServer() {
     });
   });
 
-  // Authenticated interactions: Like Bayan Video
+  // Community interactions: Like Bayan Video
   app.post('/api/bayan/:id/like', (req, res) => {
-    const authUser = extractAuthUser(req);
-    if (!authUser) {
-      res.status(401).json({ error: 'Please sign in first.' });
-      return;
-    }
     const state = getState();
     const video = state.bayanVideos.find((v) => v.id === req.params.id);
     if (!video) {
@@ -742,13 +712,8 @@ async function startServer() {
     res.json(video);
   });
 
-  // Authenticated interactions: Submit Charity Contribution
+  // Community interactions: Submit Charity Contribution
   app.post('/api/contributions', (req, res) => {
-    const authUser = extractAuthUser(req);
-    if (!authUser) {
-      res.status(401).json({ error: 'Please sign in first.' });
-      return;
-    }
     const state = getState();
     const donorName = sanitizeText(req.body?.donorName, 80) || 'Anonymous Well-Wisher';
     const donorPhone = sanitizeText(req.body?.donorPhone, 25) || 'Not provided';

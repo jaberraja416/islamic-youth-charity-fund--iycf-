@@ -4,7 +4,11 @@ import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
 
-registerSW({ immediate: true });
+if (import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    registerSW({ immediate: false });
+  });
+}
 
 // Tier 1 Google Maps Platform quota & auth failure listener
 (window as unknown as { gm_authFailure?: () => void }).gm_authFailure = () => {

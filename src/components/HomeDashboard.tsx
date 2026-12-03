@@ -1,10 +1,18 @@
+import { useEffect, useState } from 'react';
 import {
-  ArrowRight,
+  Award,
+  ChevronRight,
+  Clock,
+  FileSpreadsheet,
   Heart,
+  Info,
   MapPin,
-  Play,
+  Megaphone,
   Phone,
-  ShieldCheck,
+  Play,
+  PlaySquare,
+  UserCheck,
+  Users,
 } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext.tsx';
 import type {
@@ -20,8 +28,10 @@ import type {
   WafathAnnouncement,
 } from '../types.ts';
 import { SafeImage } from './SafeImage.tsx';
+import { BrandMark, Button, Card, SectionHeader, SkeletonBlock } from './ui/Primitives.tsx';
 
 interface HomeDashboardProps {
+  loading?: boolean;
   organization: OrganizationInfo;
   prayerTimings: PrayerTiming[];
   bayanVideos: BayanVideo[];
@@ -37,19 +47,50 @@ interface HomeDashboardProps {
   onOpenWafath: (wafath: WafathAnnouncement) => void;
 }
 
-function getNextPrayerId(timings: PrayerTiming[]): string {
+function getPrayerStatus(timings: PrayerTiming[]): {
+  currentId: string | null;
+  nextPrayer: PrayerTiming | null;
+  remainingText: string;
+} {
+  if (timings.length === 0) {
+    return { currentId: null, nextPrayer: null, remainingText: '' };
+  }
   const now = new Date();
-  const currentMins = now.getHours() * 60 + now.getMinutes();
-  for (const p of timings) {
-    const [h, m] = p.iqamah.split(':').map(Number);
-    if (!Number.isNaN(h) && !Number.isNaN(m)) {
-      if (h * 60 + m > currentMins) return p.id;
+  const nowSecs = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+
+  let nextIdx = -1;
+  let diffSecs = 0;
+
+  for (let i = 0; i < timings.length; i += 1) {
+    const [h, m] = timings[i].iqamah.split(':').map(Number);
+    if (Number.isNaN(h) || Number.isNaN(m)) continue;
+    const targetSecs = h * 3600 + m * 60;
+    if (targetSecs > nowSecs) {
+      nextIdx = i;
+      diffSecs = targetSecs - nowSecs;
+      break;
     }
   }
-  return timings[0]?.id || 'fajr';
+
+  if (nextIdx === -1) {
+    nextIdx = 0;
+    const [h, m] = timings[0].iqamah.split(':').map(Number);
+    diffSecs = h * 3600 + m * 60 + 24 * 3600 - nowSecs;
+  }
+
+  const currentIdx = (nextIdx - 1 + timings.length) % timings.length;
+  const hrs = Math.floor(diffSecs / 3600);
+  const mins = Math.floor((diffSecs % 3600) / 60);
+
+  return {
+    currentId: timings[currentIdx]?.id ?? null,
+    nextPrayer: timings[nextIdx] ?? null,
+    remainingText: hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m`,
+  };
 }
 
 export function HomeDashboard({
+  loading = false,
   organization,
   prayerTimings,
   bayanVideos,
@@ -65,6 +106,12 @@ export function HomeDashboard({
   onOpenWafath,
 }: HomeDashboardProps) {
   const { t, loc, prayerLabel, roleLabel } = useLanguage();
+  const [, setTick] = useState(0);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setTick((tk) => tk + 1), 30000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const totalIncome = transactions
     .filter((tx) => tx.type === 'income')
@@ -73,258 +120,349 @@ export function HomeDashboard({
     .filter((tx) => tx.type === 'expense')
     .reduce((sum, tx) => sum + tx.amount, 0);
   const availableBalance = totalIncome - totalExpense;
-  const nextPrayerId = getNextPrayerId(prayerTimings);
-  const nextPrayer = prayerTimings.find((p) => p.id === nextPrayerId) || prayerTimings[0];
-  const latestBayans = bayanVideos.slice(0, 2);
-  const spotlightAd = advertisements.find((a) => a.active && a.slotType === 'Home Spotlight') || advertisements[0];
+
+  const { currentId, nextPrayer, remainingText } = getPrayerStatus(prayerTimings);
+  const spotlightAd =
+    advertisements.find((a) => a.active && a.slotType === 'Home Spotlight') || advertisements[0];
   const latestWafath = wafathAnnouncements[0] || null;
 
-  return (
-    <div className="space-y-12 sm:space-y-16 pb-16">
-      {latestWafath && (
-        <section className="pt-6">
-          <div className="bg-[#1C1917] text-white rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <p className="text-[11px] uppercase tracking-widest text-[#F59E0B] font-semibold">
-                {t.wafath.latestBannerTitle} · {t.wafath.verseSubtitle}
-              </p>
-              <h2 className="font-serif text-xl font-semibold text-white">
-                {latestWafath.deceasedName}
-              </h2>
-              <p className="text-xs sm:text-sm text-white/80 font-mono tabular-nums">
-                {t.wafath.janazahLabel}: {latestWafath.janazahDate} · {latestWafath.janazahTime} · {latestWafath.area}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onOpenWafath(latestWafath)}
-              className="min-h-[44px] px-4 py-2.5 text-xs font-semibold text-[#1C1917] bg-white rounded-xl hover:bg-[#F7F4EE] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              {t.wafath.viewDetails}
-            </button>
-          </div>
-        </section>
-      )}
+  const quickActions: { id: SectionKey; label: string; icon: typeof Clock; tint: string }[] = [
+    { id: 'prayers', label: t.nav.prayers, icon: Clock, tint: 'bg-[#14532D]/10 text-[#14532D]' },
+    { id: 'bayan', label: t.nav.bayan, icon: PlaySquare, tint: 'bg-[#14532D]/10 text-[#14532D]' },
+    { id: 'contributions', label: t.nav.donateShort, icon: Heart, tint: 'bg-[#14532D]/10 text-[#14532D]' },
+    { id: 'finance', label: t.nav.transparency, icon: FileSpreadsheet, tint: 'bg-[#14532D]/10 text-[#14532D]' },
+    { id: 'members', label: t.nav.members, icon: Users, tint: 'bg-[#F5F1E8] text-[#78350F]' },
+    { id: 'leadership', label: t.nav.leadership, icon: Award, tint: 'bg-[#F5F1E8] text-[#78350F]' },
+    { id: 'about', label: t.nav.about, icon: Info, tint: 'bg-[#F5F1E8] text-[#78350F]' },
+    { id: 'admin', label: t.nav.memberLogin, icon: UserCheck, tint: 'bg-[#F5F1E8] text-[#78350F]' },
+  ];
 
-      {/* Institutional Hero Split */}
-      <section className={latestWafath ? 'pt-2' : 'pt-8 lg:pt-12'}>
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
-          <div className="lg:col-span-6 flex flex-col justify-between py-2">
-            <div>
-              <p className="text-xs font-medium tracking-widest uppercase text-[#78350F] mb-3">
-                {t.home.heroKicker}
-              </p>
-              <h1 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-semibold tracking-tight text-[#1C1917] leading-[1.15]">
-                {organization.mosqueName}
-              </h1>
-              <p className="mt-4 text-base sm:text-lg text-[#44403C] leading-relaxed max-w-xl">
-                {organization.tagline}
-              </p>
-              <div className="mt-4 flex items-center gap-2 text-sm text-[#57534E]">
-                <MapPin className="w-4 h-4 text-[#14532D] shrink-0" aria-hidden="true" />
-                <span>
-                  {organization.location.area}, {organization.location.city}, {organization.location.state}, {organization.location.country}
-                </span>
+  return (
+    <div className="space-y-7 sm:space-y-9 pt-2 pb-6">
+      {/* Native App Mosque & Live Next Prayer Card */}
+      <section>
+        <div className="relative rounded-3xl overflow-hidden bg-[#14532D] text-white shadow-sm">
+          <SafeImage
+            src="/src/assets/images/hero_mosque_courtyard_1795690170871.jpg"
+            alt={organization.mosqueName}
+            className="absolute inset-0 w-full h-full object-cover opacity-25"
+            fallbackTitle={organization.mosqueName}
+          />
+          <div className="absolute inset-0 bg-gradient-to-br from-[#14532D]/95 via-[#14532D]/90 to-[#0C371D]/95" />
+
+          <div className="relative z-10 p-5 sm:p-7 space-y-5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <BrandMark className="w-10 h-10 shrink-0 ring-1 ring-white/20 rounded-[10px]" />
+                <div className="min-w-0">
+                  <p className="text-[12px] font-semibold uppercase tracking-wider text-white/80 truncate">
+                    {organization.name}
+                  </p>
+                  <p className="text-[13px] text-white/85 flex items-center gap-1 truncate mt-0.5">
+                    <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">
+                      {organization.location.area}, {organization.location.city}
+                    </span>
+                  </p>
+                </div>
               </div>
             </div>
 
-            <div className="mt-8 flex flex-wrap items-center gap-4">
+            <div>
+              <h1 className="font-serif text-[26px] sm:text-[32px] font-semibold leading-[1.18] text-white">
+                {organization.mosqueName}
+              </h1>
+              <p className="mt-2 text-[14px] sm:text-[15px] text-white/85 leading-relaxed max-w-xl">
+                {organization.tagline}
+              </p>
+            </div>
+
+            {/* Embedded Live Next Congregation Strip */}
+            <button
+              type="button"
+              onClick={() => onNavigate('prayers')}
+              className="w-full text-left bg-white/12 hover:bg-white/18 active:scale-[0.99] transition-all rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-3 border border-white/15 cursor-pointer"
+            >
+              {loading && prayerTimings.length === 0 ? (
+                <div className="w-full flex items-center justify-between gap-4">
+                  <div className="h-5 w-36 rounded-lg bg-white/20 animate-pulse" />
+                  <div className="h-6 w-20 rounded-lg bg-white/20 animate-pulse" />
+                </div>
+              ) : (
+                <>
+                  <div className="min-w-0">
+                    <p className="text-[12px] font-medium text-white/80">
+                      {t.home.nextCongregation}
+                    </p>
+                    <p className="font-serif text-[19px] sm:text-[21px] font-semibold text-white truncate">
+                      {nextPrayer ? prayerLabel(nextPrayer) : 'Fajr'}
+                      <span className="ml-2 text-[13px] font-sans font-normal text-white/80">
+                        · {t.home.adhan} {nextPrayer?.adhan || '05:00'}
+                      </span>
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0 flex items-center gap-2">
+                    <div>
+                      <p className="font-mono tabular-nums text-[22px] sm:text-[24px] font-bold text-white leading-none">
+                        {nextPrayer?.iqamah || '05:20'}
+                      </p>
+                      {remainingText && (
+                        <p className="mt-1 text-[12px] font-mono tabular-nums text-white/85">
+                          {remainingText} {t.prayers.remaining}
+                        </p>
+                      )}
+                    </div>
+                    <ChevronRight className="w-5 h-5 text-white/75" aria-hidden="true" />
+                  </div>
+                </>
+              )}
+            </button>
+
+            {/* Primary Mobile App Actions */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <button
                 type="button"
                 onClick={() => onNavigate('contributions')}
-                className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-[#14532D] rounded-lg hover:bg-[#166534] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="min-h-[48px] px-5 py-2.5 rounded-xl bg-white text-[#14532D] font-semibold text-[15px] inline-flex items-center justify-center gap-2 hover:bg-[#F5F1E8] active:scale-[0.98] transition-all cursor-pointer"
               >
-                <Heart className="w-4 h-4" aria-hidden="true" />
+                <Heart className="w-4 h-4 fill-current" aria-hidden="true" />
                 {t.home.supportCause}
               </button>
               <button
                 type="button"
-                onClick={() => onNavigate('prayers')}
-                className="inline-flex items-center gap-2 px-5 py-3 text-sm font-medium text-[#1C1917] bg-white border border-[#E7E2D8] rounded-lg hover:bg-[#F7F4EE] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                onClick={() => onNavigate('members')}
+                className="min-h-[48px] px-5 py-2.5 rounded-xl bg-white/14 text-white border border-white/25 font-semibold text-[15px] inline-flex items-center justify-center gap-2 hover:bg-white/20 active:scale-[0.98] transition-all cursor-pointer"
               >
-                {t.home.prayerTimesMap}
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('admin')}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-[#57534E] hover:text-[#14532D] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-                {t.home.adminDashboard}
+                <Users className="w-4 h-4" aria-hidden="true" />
+                {t.home.exploreCommunity}
               </button>
             </div>
           </div>
-
-          <div className="lg:col-span-6">
-            <div className="relative h-72 sm:h-80 lg:h-full min-h-[320px] rounded-xl overflow-hidden border border-[#E7E2D8] bg-[#EBE6DF]">
-              <SafeImage
-                src="/src/assets/images/hero_mosque_courtyard_1795690170871.jpg"
-                alt={organization.mosqueName}
-                className="w-full h-full object-cover"
-                fallbackTitle={organization.mosqueName}
-              />
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent p-6 text-white">
-                <p className="text-xs tracking-widest uppercase text-white/80">
-                  {t.home.foundedBy}
-                </p>
-                <p className="text-sm sm:text-base font-medium mt-1">
-                  {t.home.heroCaption}
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Full-Width 4-Column Operational Summary Strip */}
-        <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-[#E7E2D8] rounded-xl bg-white divide-y sm:divide-y-0 sm:divide-x divide-[#E7E2D8]">
-          <button
-            type="button"
-            onClick={() => onNavigate('prayers')}
-            className="p-5 text-left hover:bg-[#FBF9F5] transition-colors cursor-pointer"
-          >
-            <p className="text-xs font-medium text-[#57534E]">{t.home.nextCongregation}</p>
-            <p className="mt-1.5 font-serif text-xl font-semibold text-[#1C1917] flex items-baseline justify-between gap-2">
-              <span>{nextPrayer ? prayerLabel(nextPrayer) : 'Fajr'}</span>
-              <span className="font-mono tabular-nums text-[#14532D]">{nextPrayer?.iqamah || '05:20'}</span>
-            </p>
-            <p className="mt-1 text-xs text-[#78716C] font-mono tabular-nums">
-              {t.home.adhan} {nextPrayer?.adhan || '05:00'} · {t.home.dailySchedule}
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('finance')}
-            className="p-5 text-left hover:bg-[#FBF9F5] transition-colors cursor-pointer"
-          >
-            <p className="text-xs font-medium text-[#57534E]">{t.home.availableBalance}</p>
-            <p className="mt-1.5 font-mono tabular-nums text-xl font-semibold text-[#14532D]">
-              ₹{availableBalance.toLocaleString('en-IN')}
-            </p>
-            <p className="mt-1 text-xs text-[#78716C] font-mono tabular-nums">
-              {t.home.incomeLabel} ₹{totalIncome.toLocaleString('en-IN')} · {t.home.expenseLabel} ₹{totalExpense.toLocaleString('en-IN')}
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('contributions')}
-            className="p-5 text-left hover:bg-[#FBF9F5] transition-colors cursor-pointer"
-          >
-            <p className="text-xs font-medium text-[#57534E]">{t.home.activeInitiatives}</p>
-            <p className="mt-1.5 font-mono tabular-nums text-xl font-semibold text-[#1C1917]">
-              {charityProjects.filter((p) => p.status === 'active').length} {t.home.ongoingDrives}
-            </p>
-            <p className="mt-1 text-xs text-[#78716C]">
-              {t.home.upiReceipts}
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('bayan')}
-            className="p-5 text-left hover:bg-[#FBF9F5] transition-colors cursor-pointer"
-          >
-            <p className="text-xs font-medium text-[#57534E]">{t.home.imamBayanLibrary}</p>
-            <p className="mt-1.5 font-mono tabular-nums text-xl font-semibold text-[#1C1917]">
-              {bayanVideos.length} {t.home.shortTalks}
-            </p>
-            <p className="mt-1 text-xs text-[#78716C]">
-              {t.home.weeklyReminders}
-            </p>
-          </button>
         </div>
       </section>
 
-      {/* Daily Prayer Timings */}
-      <section className="border-t border-[#E7E2D8] pt-12">
-        <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
-          <div>
-            <p className="text-xs uppercase tracking-widest text-[#78350F] font-medium">
-              {t.home.salahKicker}
-            </p>
-            <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1C1917] mt-1">
-              {t.home.mosquePrayerTimings}
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('prayers')}
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-[#14532D] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            {t.home.fullScheduleMap}
-            <ArrowRight className="w-4 h-4" aria-hidden="true" />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-          {prayerTimings.map((prayer) => {
-            const isNext = prayer.id === nextPrayerId;
+      {/* Mobile App Quick-Launcher Grid */}
+      <section aria-label={t.nav.quickActions}>
+        <div className="grid grid-cols-4 sm:grid-cols-8 gap-2.5">
+          {quickActions.map((item) => {
+            const Icon = item.icon;
             return (
-              <div
-                key={prayer.id}
-                className={`rounded-xl border p-5 transition-colors ${
-                  isNext
-                    ? 'bg-[#14532D] text-white border-[#14532D]'
-                    : 'bg-white text-[#1C1917] border-[#E7E2D8]'
-                }`}
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onNavigate(item.id)}
+                className="min-h-[78px] bg-white border border-[#E5DFD3] rounded-2xl p-2 flex flex-col items-center justify-center gap-1.5 hover:border-[#14532D]/40 active:scale-[0.96] transition-all cursor-pointer"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className={`text-sm font-semibold ${isNext ? 'text-white' : 'text-[#1C1917]'}`}>
-                    {prayerLabel(prayer)}
-                  </span>
-                  <span className={`text-xs ${isNext ? 'text-white/80' : 'text-[#78716C]'}`}>
-                    {isNext ? t.home.nextBadge : prayer.arabicName}
-                  </span>
-                </div>
-                <p className="mt-4 font-mono tabular-nums text-2xl font-semibold">
-                  {prayer.iqamah}
-                </p>
-                <p className={`mt-1 text-xs font-mono tabular-nums ${isNext ? 'text-white/80' : 'text-[#57534E]'}`}>
-                  {t.home.adhan} {prayer.adhan}
-                </p>
-              </div>
+                <span
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${item.tint}`}
+                >
+                  <Icon className="w-4 h-4" aria-hidden="true" />
+                </span>
+                <span className="text-[12px] font-medium text-[#1C1917] leading-tight text-center line-clamp-1 max-w-full px-0.5">
+                  {item.label}
+                </span>
+              </button>
             );
           })}
         </div>
       </section>
 
-      {/* Latest Imam Bayan Videos + Announcements */}
-      <section className="border-t border-[#E7E2D8] pt-12 grid grid-cols-1 lg:grid-cols-12 gap-10">
-        <div className="lg:col-span-7">
-          <div className="flex items-end justify-between gap-4 mb-6">
-            <div>
-              <p className="text-xs uppercase tracking-widest text-[#78350F] font-medium">
-                {t.home.imamBayan}
+      {/* Dignified Wafath / Janazah Tap Row (if active) */}
+      {latestWafath && (
+        <section>
+          <button
+            type="button"
+            onClick={() => onOpenWafath(latestWafath)}
+            className="w-full text-left bg-[#1C1917] text-white rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-4 active:scale-[0.99] transition-transform cursor-pointer"
+          >
+            <div className="min-w-0 space-y-1">
+              <p className="text-[12px] uppercase tracking-wider text-[#F59E0B] font-semibold truncate">
+                {t.wafath.latestBannerTitle}
               </p>
-              <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1C1917] mt-1">
-                {t.home.latestShortReminders}
+              <h2 className="font-serif text-[19px] font-semibold text-white truncate">
+                {latestWafath.deceasedName}
               </h2>
+              <p className="text-[13px] text-white/80 font-mono tabular-nums truncate">
+                {t.wafath.janazahLabel}: {latestWafath.janazahDate} · {latestWafath.janazahTime}
+              </p>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('bayan')}
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-[#14532D] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              {t.home.allBayanVideos}
-              <ArrowRight className="w-4 h-4" aria-hidden="true" />
-            </button>
-          </div>
+            <span className="min-w-[40px] min-h-[40px] rounded-xl bg-white/10 flex items-center justify-center shrink-0">
+              <ChevronRight className="w-5 h-5 text-white" aria-hidden="true" />
+            </span>
+          </button>
+        </section>
+      )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-            {latestBayans.map((video) => {
+      {/* Daily Prayer Times Horizontal Swipe Strip */}
+      <section>
+        <SectionHeader
+          kicker={t.home.salahKicker}
+          title={t.home.mosquePrayerTimings}
+          actionLabel={t.home.fullScheduleMap}
+          onAction={() => onNavigate('prayers')}
+          className="mb-3.5"
+        />
+
+        {loading && prayerTimings.length === 0 ? (
+          <div className="flex gap-3 overflow-x-auto no-scrollbar sm:grid sm:grid-cols-5">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <SkeletonBlock key={i} className="h-32 w-36 sm:w-full shrink-0 rounded-2xl" />
+            ))}
+          </div>
+        ) : (
+          <div className="flex overflow-x-auto snap-x snap-mandatory gap-3 pb-1 no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 sm:grid sm:grid-cols-5">
+            {prayerTimings.map((prayer) => {
+              const isNext = nextPrayer?.id === prayer.id;
+              const isCurrent = currentId === prayer.id && !isNext;
+              return (
+                <button
+                  key={prayer.id}
+                  type="button"
+                  onClick={() => onNavigate('prayers')}
+                  className={`w-[144px] sm:w-auto shrink-0 snap-start text-left rounded-2xl border p-4 transition-all active:scale-[0.97] cursor-pointer ${
+                    isNext
+                      ? 'bg-[#14532D] text-white border-[#14532D]'
+                      : isCurrent
+                        ? 'bg-[#F5F1E8] text-[#1C1917] border-[#14532D]/40'
+                        : 'bg-white text-[#1C1917] border-[#E5DFD3]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span
+                      className={`text-[14px] font-semibold truncate ${
+                        isNext ? 'text-white' : 'text-[#1C1917]'
+                      }`}
+                    >
+                      {prayerLabel(prayer)}
+                    </span>
+                    <span
+                      className={`text-[11px] font-semibold shrink-0 ${
+                        isNext
+                          ? 'text-white/90'
+                          : isCurrent
+                            ? 'text-[#14532D]'
+                            : 'text-[#78716C]'
+                      }`}
+                    >
+                      {isNext ? t.home.nextBadge : isCurrent ? t.home.currentBadge : ''}
+                    </span>
+                  </div>
+                  <p className="mt-2.5 font-mono tabular-nums text-[22px] font-semibold">
+                    {prayer.iqamah}
+                  </p>
+                  <p
+                    className={`mt-0.5 text-[12px] font-mono tabular-nums ${
+                      isNext ? 'text-white/80' : 'text-[#57534E]'
+                    }`}
+                  >
+                    {t.home.adhan} {prayer.adhan}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Priority Charity Drive */}
+      {charityProjects[0] && (
+        <section>
+          <Card padding="none" className="overflow-hidden">
+            <div className="grid grid-cols-1 sm:grid-cols-12">
+              <div className="sm:col-span-5 aspect-[16/10] sm:aspect-auto bg-[#EBE6DF] overflow-hidden">
+                <SafeImage
+                  src={charityProjects[0].imageUrl}
+                  alt={loc(charityProjects[0].id, 'title', charityProjects[0].title)}
+                  className="w-full h-full object-cover"
+                  fallbackTitle={loc(charityProjects[0].id, 'title', charityProjects[0].title)}
+                />
+              </div>
+              <div className="sm:col-span-7 p-4 sm:p-6 flex flex-col justify-between space-y-4">
+                <div>
+                  <p className="text-[12px] uppercase tracking-wider text-[#14532D] font-semibold">
+                    {t.home.priorityCharity}
+                  </p>
+                  <h2 className="mt-1 font-serif text-[20px] sm:text-[22px] font-semibold text-[#1C1917] leading-snug">
+                    {loc(charityProjects[0].id, 'title', charityProjects[0].title)}
+                  </h2>
+                  <p className="mt-1.5 text-[14px] text-[#44403C] line-clamp-2 leading-relaxed">
+                    {loc(charityProjects[0].id, 'description', charityProjects[0].description)}
+                  </p>
+                </div>
+
+                <div className="space-y-3">
+                  <div>
+                    <div className="flex items-center justify-between text-[13px] font-mono tabular-nums text-[#292524] mb-1.5">
+                      <span>
+                        {t.home.raised} ₹{charityProjects[0].raisedAmount.toLocaleString('en-IN')}
+                      </span>
+                      <span>
+                        {t.home.goal} ₹{charityProjects[0].targetAmount.toLocaleString('en-IN')}
+                      </span>
+                    </div>
+                    <div className="h-2.5 w-full rounded-full bg-[#EFECE4] overflow-hidden">
+                      <div
+                        className="h-full bg-[#14532D]"
+                        style={{
+                          width: `${Math.min(
+                            100,
+                            Math.round(
+                              (charityProjects[0].raisedAmount / charityProjects[0].targetAmount) *
+                                100
+                            )
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <Button
+                    variant="primary"
+                    fullWidth
+                    onClick={() => {
+                      onSelectDonationProject(charityProjects[0].id);
+                      onNavigate('contributions');
+                    }}
+                  >
+                    {t.home.contributeUpiBtn}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </Card>
+        </section>
+      )}
+
+      {/* Imam Bayan Horizontal Video Reels */}
+      <section>
+        <SectionHeader
+          kicker={t.home.imamBayan}
+          title={t.home.latestShortReminders}
+          actionLabel={t.home.allBayanVideos}
+          onAction={() => onNavigate('bayan')}
+          className="mb-3.5"
+        />
+
+        {loading && bayanVideos.length === 0 ? (
+          <div className="flex gap-3.5 overflow-x-auto no-scrollbar sm:grid sm:grid-cols-2">
+            <SkeletonBlock className="h-64 w-[78vw] max-w-[300px] sm:w-full shrink-0 rounded-2xl" />
+            <SkeletonBlock className="h-64 w-[78vw] max-w-[300px] sm:w-full shrink-0 rounded-2xl" />
+          </div>
+        ) : (
+          <div className="flex overflow-x-auto snap-x snap-mandatory gap-3.5 pb-1 no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 sm:grid sm:grid-cols-2">
+            {bayanVideos.slice(0, 4).map((video) => {
               const title = loc(video.id, 'title', video.title);
-              const desc = loc(video.id, 'description', video.description);
               const topic = loc(video.id, 'category', video.topic);
               return (
-                <article
+                <Card
                   key={video.id}
-                  className="group bg-white border border-[#E7E2D8] rounded-xl overflow-hidden flex flex-col"
+                  padding="none"
+                  className="w-[78vw] max-w-[300px] sm:w-auto shrink-0 snap-start overflow-hidden flex flex-col"
                 >
                   <button
                     type="button"
                     onClick={() => onWatchBayan(video)}
-                    className="relative aspect-[4/3] w-full overflow-hidden bg-[#EBE6DF] cursor-pointer text-left"
+                    className="group relative aspect-[16/10] w-full overflow-hidden bg-[#EBE6DF] cursor-pointer text-left block"
                   >
                     <SafeImage
                       src={video.thumbnailUrl}
@@ -332,233 +470,161 @@ export function HomeDashboard({
                       className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-200"
                       fallbackTitle={title}
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent flex items-end justify-between p-4">
-                      <span className="text-xs font-mono tabular-nums text-white/90">
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent flex items-end justify-between p-3.5">
+                      <span className="text-[12px] font-mono tabular-nums text-white/95 font-medium">
                         {video.duration}
                       </span>
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/95 text-[#1C1917] text-xs font-semibold">
+                      <span className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1 rounded-xl bg-white text-[#1C1917] text-[12px] font-semibold">
                         <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
                         {t.home.watch}
                       </span>
                     </div>
                   </button>
-                  <div className="p-5 flex-1 flex flex-col justify-between">
+                  <div className="p-4 flex-1 flex flex-col justify-between">
                     <div>
-                      <div className="flex items-center gap-2 text-xs text-[#57534E]">
-                        <span>{topic}</span>
-                        <span aria-hidden="true">·</span>
+                      <p className="text-[12px] text-[#57534E]">
+                        <span className="font-semibold text-[#14532D]">{topic}</span> ·{' '}
                         <span className="font-mono tabular-nums">{video.uploadDate}</span>
-                      </div>
-                      <h3 className="mt-2 font-serif text-lg font-semibold text-[#1C1917] leading-snug">
+                      </p>
+                      <h3 className="mt-1.5 font-serif text-[17px] sm:text-[18px] font-semibold text-[#1C1917] leading-snug line-clamp-2">
                         {title}
                       </h3>
-                      <p className="mt-2 text-sm text-[#57534E] line-clamp-2">{desc}</p>
                     </div>
-                    <p className="mt-4 pt-3 border-t border-[#F1EDE5] text-xs text-[#78716C]">
+                    <p className="mt-2.5 text-[13px] text-[#57534E] truncate">
                       {video.imamName} · {video.likes} {t.home.likes}
                     </p>
                   </div>
-                </article>
+                </Card>
               );
             })}
           </div>
-        </div>
-
-        {/* Announcements & Charity Spotlight */}
-        <div className="lg:col-span-5 flex flex-col justify-between space-y-6">
-          <div>
-            <p className="text-xs uppercase tracking-widest text-[#78350F] font-medium">
-              {t.home.jamaathUpdates}
-            </p>
-            <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1C1917] mt-1 mb-6">
-              {t.home.latestAnnouncements}
-            </h2>
-
-            <div className="bg-white border border-[#E7E2D8] rounded-xl divide-y divide-[#E7E2D8]">
-              {announcements.slice(0, 3).map((ann) => (
-                <div key={ann.id} className="p-5">
-                  <div className="flex items-center gap-2 text-xs text-[#57534E]">
-                    <span className="font-medium text-[#14532D]">
-                      {loc(ann.id, 'category', ann.category)}
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-mono tabular-nums">{ann.date}</span>
-                  </div>
-                  <h3 className="mt-1.5 font-serif text-base font-semibold text-[#1C1917]">
-                    {loc(ann.id, 'title', ann.title)}
-                  </h3>
-                  <p className="mt-1.5 text-sm text-[#57534E] leading-relaxed">
-                    {loc(ann.id, 'description', ann.body)}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {charityProjects[0] && (
-            <div className="bg-[#F7F4EE] border border-[#E7E2D8] rounded-xl p-6">
-              <p className="text-xs uppercase tracking-widest text-[#14532D] font-medium">
-                {t.home.priorityCharity}
-              </p>
-              <h3 className="mt-1.5 font-serif text-xl font-semibold text-[#1C1917]">
-                {loc(charityProjects[0].id, 'title', charityProjects[0].title)}
-              </h3>
-              <p className="mt-2 text-sm text-[#57534E]">
-                {loc(charityProjects[0].id, 'description', charityProjects[0].description)}
-              </p>
-              <div className="mt-4">
-                <div className="flex items-center justify-between text-xs font-mono tabular-nums text-[#44403C] mb-1.5">
-                  <span>{t.home.raised} ₹{charityProjects[0].raisedAmount.toLocaleString('en-IN')}</span>
-                  <span>{t.home.goal} ₹{charityProjects[0].targetAmount.toLocaleString('en-IN')}</span>
-                </div>
-                <div className="h-2 w-full rounded-full bg-[#E7E2D8] overflow-hidden">
-                  <div
-                    className="h-full bg-[#14532D]"
-                    style={{
-                      width: `${Math.min(
-                        100,
-                        Math.round(
-                          (charityProjects[0].raisedAmount / charityProjects[0].targetAmount) * 100
-                        )
-                      )}%`,
-                    }}
-                  />
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  onSelectDonationProject(charityProjects[0].id);
-                  onNavigate('contributions');
-                }}
-                className="mt-5 w-full py-2.5 px-4 text-sm font-semibold text-white bg-[#14532D] rounded-lg hover:bg-[#166534] transition-colors cursor-pointer"
-              >
-                {t.home.contributeUpiBtn}
-              </button>
-            </div>
-          )}
-        </div>
+        )}
       </section>
 
-      {/* Financial Transparency Snapshot */}
-      <section className="border-t border-[#E7E2D8] pt-12">
-        <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
-          <div>
-            <p className="text-xs uppercase tracking-widest text-[#78350F] font-medium">
-              {t.home.publicStewardship}
-            </p>
-            <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1C1917] mt-1">
-              {t.home.incomeExpenseSummary}
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('finance')}
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-[#14532D] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            {t.home.openFullLedger}
-            <ArrowRight className="w-4 h-4" aria-hidden="true" />
-          </button>
-        </div>
+      {/* Announcements Tap List */}
+      <section id="announcements" className="scroll-mt-16">
+        <SectionHeader
+          kicker={t.home.jamaathUpdates}
+          title={t.home.latestAnnouncements}
+          className="mb-3.5"
+        />
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-4 bg-white border border-[#E7E2D8] rounded-xl p-6 flex flex-col justify-between space-y-6">
-            <div>
-              <p className="text-xs text-[#57534E]">{t.home.totalVerifiedIncome}</p>
-              <p className="mt-1 font-mono tabular-nums text-2xl font-semibold text-[#14532D]">
+        <Card padding="none" className="divide-y divide-[#EFECE4] overflow-hidden">
+          {announcements.slice(0, 3).map((ann) => (
+            <div key={ann.id} className="p-4 sm:p-5">
+              <div className="flex flex-wrap items-center gap-2 text-[12px] sm:text-[13px] text-[#57534E]">
+                {ann.pinned && (
+                  <span className="inline-flex items-center gap-1 font-semibold text-[#9A3412]">
+                    <Megaphone className="w-3.5 h-3.5" aria-hidden="true" />
+                    {t.home.pinnedLabel}
+                  </span>
+                )}
+                {ann.pinned && <span aria-hidden="true">·</span>}
+                <span className="font-semibold text-[#14532D]">
+                  {loc(ann.id, 'category', ann.category)}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono tabular-nums">{ann.date}</span>
+              </div>
+              <h3 className="mt-1.5 font-serif text-[18px] font-semibold text-[#1C1917] leading-snug">
+                {loc(ann.id, 'title', ann.title)}
+              </h3>
+              <p className="mt-1 text-[14px] text-[#44403C] leading-relaxed">
+                {loc(ann.id, 'description', ann.body)}
+              </p>
+            </div>
+          ))}
+        </Card>
+      </section>
+
+      {/* Financial Transparency Compact App Feed */}
+      <section>
+        <SectionHeader
+          kicker={t.home.publicStewardship}
+          title={t.home.incomeExpenseSummary}
+          actionLabel={t.home.openFullLedger}
+          onAction={() => onNavigate('finance')}
+          className="mb-3.5"
+        />
+
+        <div className="space-y-3">
+          <div className="grid grid-cols-3 gap-2.5">
+            <Card padding="sm" className="text-center">
+              <p className="text-[11px] sm:text-[12px] text-[#57534E] font-medium truncate">
+                {t.home.incomeLabel}
+              </p>
+              <p className="mt-1 font-mono tabular-nums text-[16px] sm:text-[20px] font-semibold text-[#14532D]">
                 ₹{totalIncome.toLocaleString('en-IN')}
               </p>
-            </div>
-            <div className="border-t border-[#F1EDE5] pt-4">
-              <p className="text-xs text-[#57534E]">{t.home.totalDisbursedExpenses}</p>
-              <p className="mt-1 font-mono tabular-nums text-2xl font-semibold text-[#9A3412]">
+            </Card>
+            <Card padding="sm" className="text-center">
+              <p className="text-[11px] sm:text-[12px] text-[#57534E] font-medium truncate">
+                {t.home.expenseLabel}
+              </p>
+              <p className="mt-1 font-mono tabular-nums text-[16px] sm:text-[20px] font-semibold text-[#9A3412]">
                 ₹{totalExpense.toLocaleString('en-IN')}
               </p>
-            </div>
-            <div className="border-t border-[#F1EDE5] pt-4">
-              <p className="text-xs text-[#57534E]">{t.home.netAvailableBalance}</p>
-              <p className="mt-1 font-mono tabular-nums text-2xl font-semibold text-[#1C1917]">
+            </Card>
+            <Card variant="highlight" padding="sm" className="text-center">
+              <p className="text-[11px] sm:text-[12px] text-white/85 font-medium truncate">
+                {t.home.availableBalance}
+              </p>
+              <p className="mt-1 font-mono tabular-nums text-[16px] sm:text-[20px] font-semibold text-white">
                 ₹{availableBalance.toLocaleString('en-IN')}
               </p>
-            </div>
+            </Card>
           </div>
 
-          <div className="lg:col-span-8 bg-white border border-[#E7E2D8] rounded-xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#E7E2D8] flex items-center justify-between">
-              <h3 className="font-serif text-lg font-semibold text-[#1C1917]">
-                {t.home.recentLedgerEntries}
-              </h3>
-              <span className="text-xs text-[#57534E]">{t.home.auditedRecords}</span>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-[#FBF9F5] text-xs text-[#57534E] border-b border-[#E7E2D8]">
-                  <tr>
-                    <th className="py-3 px-6 font-medium">{t.home.date}</th>
-                    <th className="py-3 px-4 font-medium">{t.home.categoryDescription}</th>
-                    <th className="py-3 px-4 font-medium">{t.home.type}</th>
-                    <th className="py-3 px-6 font-medium text-right">{t.home.amount}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#F1EDE5]">
-                  {transactions.slice(0, 5).map((tx) => (
-                    <tr key={tx.id} className="hover:bg-[#FBF9F5]">
-                      <td className="py-3.5 px-6 font-mono tabular-nums text-xs text-[#57534E] whitespace-nowrap">
-                        {tx.date}
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <p className="font-medium text-[#1C1917]">{tx.description}</p>
-                        <p className="text-xs text-[#78716C]">{tx.category}</p>
-                      </td>
-                      <td className="py-3.5 px-4 text-xs font-medium">
-                        <span className={tx.type === 'income' ? 'text-[#14532D]' : 'text-[#9A3412]'}>
-                          {tx.type === 'income' ? t.home.income : t.home.expense}
-                        </span>
-                      </td>
-                      <td
-                        className={`py-3.5 px-6 text-right font-mono tabular-nums font-semibold whitespace-nowrap ${
-                          tx.type === 'income' ? 'text-[#14532D]' : 'text-[#1C1917]'
-                        }`}
-                      >
-                        {tx.type === 'income' ? '+' : '-'}₹{tx.amount.toLocaleString('en-IN')}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <Card padding="none" className="divide-y divide-[#F1EDE5] overflow-hidden">
+            {transactions.slice(0, 4).map((tx) => (
+              <button
+                key={tx.id}
+                type="button"
+                onClick={() => onNavigate('finance')}
+                className="w-full text-left px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-[#FBF9F5] active:bg-[#F5F1E8] transition-colors cursor-pointer min-h-[60px]"
+              >
+                <div className="min-w-0">
+                  <p className="text-[14px] sm:text-[15px] font-medium text-[#1C1917] truncate">
+                    {tx.description}
+                  </p>
+                  <p className="text-[12px] text-[#57534E] truncate mt-0.5">
+                    {tx.date} · {tx.category}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span
+                    className={`font-mono tabular-nums text-[14px] sm:text-[15px] font-semibold ${
+                      tx.type === 'income' ? 'text-[#14532D]' : 'text-[#9A3412]'
+                    }`}
+                  >
+                    {tx.type === 'income' ? '+' : '-'}₹{tx.amount.toLocaleString('en-IN')}
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-[#A8A29E]" aria-hidden="true" />
+                </div>
+              </button>
+            ))}
+          </Card>
         </div>
       </section>
 
-      {/* Organization Leadership */}
-      <section className="border-t border-[#E7E2D8] pt-12">
-        <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
-          <div>
-            <p className="text-xs uppercase tracking-widest text-[#78350F] font-medium">
-              {t.home.officeBearers}
-            </p>
-            <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1C1917] mt-1">
-              {t.home.iycfLeadership}
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('leadership')}
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-[#14532D] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            {t.home.leadershipMembersLink}
-            <ArrowRight className="w-4 h-4" aria-hidden="true" />
-          </button>
-        </div>
+      {/* Office Bearers Horizontal Cards */}
+      <section>
+        <SectionHeader
+          kicker={t.home.officeBearers}
+          title={t.home.iycfLeadership}
+          actionLabel={t.home.leadershipMembersLink}
+          onAction={() => onNavigate('leadership')}
+          className="mb-3.5"
+        />
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="flex overflow-x-auto snap-x snap-mandatory gap-3.5 pb-1 no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 sm:grid sm:grid-cols-3">
           {leadership.map((leader) => (
-            <div
+            <Card
               key={leader.id}
-              className="bg-white border border-[#E7E2D8] rounded-xl p-6 flex items-start gap-4"
+              padding="md"
+              className="w-[78vw] max-w-[290px] sm:w-auto shrink-0 snap-start flex items-center gap-3.5"
             >
-              <div className="w-16 h-16 rounded-lg overflow-hidden border border-[#E7E2D8] shrink-0 bg-[#EBE6DF]">
+              <div className="w-14 h-14 rounded-xl overflow-hidden border border-[#E5DFD3] shrink-0 bg-[#EBE6DF]">
                 <SafeImage
                   src={leader.photoUrl}
                   alt={leader.name}
@@ -566,51 +632,47 @@ export function HomeDashboard({
                   fallbackTitle={leader.name}
                 />
               </div>
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-[#14532D] uppercase tracking-wider">
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-semibold text-[#14532D] uppercase tracking-wider truncate">
                   {roleLabel(leader.role)}
                 </p>
-                <h3 className="mt-1 font-serif text-lg font-semibold text-[#1C1917] truncate">
+                <h3 className="font-serif text-[17px] font-semibold text-[#1C1917] truncate">
                   {leader.name}
                 </h3>
-                <p className="mt-1 text-xs text-[#57534E] line-clamp-2">{leader.bio}</p>
                 <a
                   href={`tel:${leader.mobile.replace(/\s+/g, '')}`}
-                  className="mt-3 inline-flex items-center gap-1.5 text-xs font-mono tabular-nums text-[#1C1917] hover:text-[#14532D]"
+                  className="mt-1 inline-flex items-center gap-1.5 text-[13px] font-mono tabular-nums font-medium text-[#44403C] hover:text-[#14532D]"
                 >
-                  <Phone className="w-3.5 h-3.5 text-[#57534E]" aria-hidden="true" />
+                  <Phone className="w-3.5 h-3.5 text-[#14532D]" aria-hidden="true" />
                   {leader.mobile}
                 </a>
               </div>
-            </div>
+            </Card>
           ))}
         </div>
       </section>
 
-      {/* Local Business Sponsor Spotlight */}
+      {/* Local Business Sponsor Tap Card */}
       {spotlightAd && (
-        <section className="border-t border-[#E7E2D8] pt-12">
-          <div className="bg-[#F7F4EE] border border-[#E7E2D8] rounded-xl p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <div>
-              <p className="text-xs uppercase tracking-widest text-[#78350F] font-medium">
+        <section>
+          <button
+            type="button"
+            onClick={() => onNavigate('sponsors')}
+            className="w-full text-left bg-[#F5F1E8] border border-[#E5DFD3] rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-4 hover:border-[#14532D]/40 active:scale-[0.99] transition-all cursor-pointer"
+          >
+            <div className="min-w-0">
+              <p className="text-[12px] uppercase tracking-wider text-[#78350F] font-semibold">
                 {t.home.communitySponsor} · {spotlightAd.category}
               </p>
-              <h3 className="mt-1 font-serif text-2xl font-semibold text-[#1C1917]">
+              <h3 className="mt-0.5 font-serif text-[19px] font-semibold text-[#1C1917] truncate">
                 {spotlightAd.businessName}
               </h3>
-              <p className="mt-2 text-sm text-[#44403C] max-w-2xl">{spotlightAd.tagline}</p>
-              <p className="mt-2 text-xs text-[#14532D] font-medium">
-                {spotlightAd.offer} · {spotlightAd.location} · {spotlightAd.contactPhone}
+              <p className="mt-1 text-[13px] text-[#14532D] font-semibold truncate">
+                {spotlightAd.offer} · {spotlightAd.location}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('sponsors')}
-              className="px-5 py-2.5 text-sm font-medium text-[#1C1917] bg-white border border-[#E7E2D8] rounded-lg hover:bg-[#FBF9F5] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              {t.home.viewAllSponsors}
-            </button>
-          </div>
+            <ChevronRight className="w-5 h-5 text-[#57534E] shrink-0" aria-hidden="true" />
+          </button>
         </section>
       )}
     </div>

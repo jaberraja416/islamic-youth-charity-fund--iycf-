@@ -1,54 +1,64 @@
 import { useEffect, useState } from 'react';
-import { Bell, BellOff, BellRing, Clock, MapPin, Volume2, VolumeX } from 'lucide-react';
+import { Bell, BellOff, BellRing, Calendar, Clock, MapPin, Volume2, VolumeX } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext.tsx';
 import type { OrganizationInfo, PrayerTiming } from '../types.ts';
-import {
-  unlockAlarmAudio,
-  type AlarmTriggerMode,
-  type PrayerAlarmPrefs,
-} from '../utils/prayerAlarm.ts';
+import type { AlarmTriggerMode, PrayerAlarmPrefs } from '../utils/prayerAlarm.ts';
+import { unlockAlarmAudio } from '../utils/prayerAlarm.ts';
 import { MosqueMap } from './MosqueMap.tsx';
+import { Button, Card, SectionHeader } from './ui/Primitives.tsx';
 
 interface PrayerLocationSectionProps {
   organization: OrganizationInfo;
   prayerTimings: PrayerTiming[];
   mapsApiKey: string;
   alarmPrefs: PrayerAlarmPrefs;
-  onUpdateAlarmPrefs: (next: PrayerAlarmPrefs) => void;
+  onUpdateAlarmPrefs: (prefs: PrayerAlarmPrefs) => void;
   onTestAlarm: () => void;
 }
 
-function computeNextPrayer(timings: PrayerTiming[]): {
-  prayer: PrayerTiming | null;
-  hrs: number;
-  mins: number;
+function getPrayerClockInfo(timings: PrayerTiming[]): {
+  currentPrayer: PrayerTiming | null;
+  nextPrayer: PrayerTiming | null;
+  countdownClock: string;
+  remainingText: string;
 } {
-  if (timings.length === 0) return { prayer: null, hrs: 0, mins: 0 };
+  if (timings.length === 0) {
+    return { currentPrayer: null, nextPrayer: null, countdownClock: '00:00:00', remainingText: '' };
+  }
   const now = new Date();
   const nowSecs = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
 
-  for (const p of timings) {
-    const [h, m] = p.iqamah.split(':').map(Number);
+  let nextIdx = -1;
+  let diffSecs = 0;
+
+  for (let i = 0; i < timings.length; i += 1) {
+    const [h, m] = timings[i].iqamah.split(':').map(Number);
     if (Number.isNaN(h) || Number.isNaN(m)) continue;
     const targetSecs = h * 3600 + m * 60;
     if (targetSecs > nowSecs) {
-      const diff = targetSecs - nowSecs;
-      return {
-        prayer: p,
-        hrs: Math.floor(diff / 3600),
-        mins: Math.floor((diff % 3600) / 60),
-      };
+      nextIdx = i;
+      diffSecs = targetSecs - nowSecs;
+      break;
     }
   }
 
-  const first = timings[0];
-  const [h, m] = first.iqamah.split(':').map(Number);
-  const targetSecs = h * 3600 + m * 60 + 24 * 3600;
-  const diff = targetSecs - nowSecs;
+  if (nextIdx === -1) {
+    nextIdx = 0;
+    const [h, m] = timings[0].iqamah.split(':').map(Number);
+    diffSecs = h * 3600 + m * 60 + 24 * 3600 - nowSecs;
+  }
+
+  const currentIdx = (nextIdx - 1 + timings.length) % timings.length;
+  const hrs = Math.floor(diffSecs / 3600);
+  const mins = Math.floor((diffSecs % 3600) / 60);
+  const secs = diffSecs % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+
   return {
-    prayer: first,
-    hrs: Math.floor(diff / 3600),
-    mins: Math.floor((diff % 3600) / 60),
+    currentPrayer: timings[currentIdx] ?? null,
+    nextPrayer: timings[nextIdx] ?? null,
+    countdownClock: `${pad(hrs)}:${pad(mins)}:${pad(secs)}`,
+    remainingText: hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m`,
   };
 }
 
@@ -60,19 +70,23 @@ export function PrayerLocationSection({
   onUpdateAlarmPrefs,
   onTestAlarm,
 }: PrayerLocationSectionProps) {
-  const { t, loc, prayerLabel } = useLanguage();
+  const { t, lang, prayerLabel } = useLanguage();
   const [, setTick] = useState(0);
 
   useEffect(() => {
-    const id = window.setInterval(() => setTick((tk) => tk + 1), 30000);
+    const id = window.setInterval(() => setTick((tk) => tk + 1), 1000);
     return () => window.clearInterval(id);
   }, []);
 
-  const nextInfo = computeNextPrayer(prayerTimings);
-  const remainingText =
-    nextInfo.hrs > 0
-      ? `${nextInfo.hrs}h ${nextInfo.mins}m ${t.prayers.remaining}`
-      : `${nextInfo.mins}m ${t.prayers.remaining}`;
+  const { currentPrayer, nextPrayer, countdownClock, remainingText } =
+    getPrayerClockInfo(prayerTimings);
+
+  const todayDisplay = new Date().toLocaleDateString(lang === 'ta' ? 'ta-IN' : 'en-IN', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
 
   const handleToggleAlarm = () => {
     void unlockAlarmAudio();
@@ -84,76 +98,195 @@ export function PrayerLocationSection({
   };
 
   return (
-    <div className="space-y-12 pb-16 pt-8">
-      <div className="border-b border-[#E7E2D8] pb-8 flex flex-col md:flex-row md:items-end justify-between gap-6">
-        <div>
-          <p className="text-xs uppercase tracking-widest text-[#78350F] font-medium">
-            {t.prayers.kicker}
-          </p>
-          <h1 className="font-serif text-3xl sm:text-4xl font-semibold text-[#1C1917] mt-1">
-            {t.prayers.title}
-          </h1>
-          <p className="mt-2 text-base text-[#57534E] max-w-2xl">
-            {t.prayers.subtitle}
-          </p>
+    <div className="space-y-6 sm:space-y-8 pb-8 pt-2">
+      <div className="space-y-4">
+        <SectionHeader
+          as="h1"
+          kicker={t.prayers.kicker}
+          title={t.prayers.title}
+          subtitle={t.prayers.subtitle}
+        />
+
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[13px] sm:text-[14px] text-[#44403C]">
+          <span className="inline-flex items-center gap-1.5 font-medium">
+            <Calendar className="w-4 h-4 text-[#14532D]" aria-hidden="true" />
+            {todayDisplay}
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <MapPin className="w-4 h-4 text-[#14532D]" aria-hidden="true" />
+            {organization.location.area}, {organization.location.city}
+          </span>
         </div>
 
-        {nextInfo.prayer && (
-          <div className="bg-[#14532D] text-white rounded-xl px-6 py-4 shrink-0">
-            <div className="flex items-center gap-2 text-xs text-white/80">
-              <Clock className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>
-                {t.prayers.nextCongregation} ({prayerLabel(nextInfo.prayer)})
-              </span>
-            </div>
-            <p className="mt-1 font-mono tabular-nums text-2xl font-semibold">
-              {nextInfo.prayer.iqamah}
-            </p>
-            <p className="text-xs text-white/80 font-mono tabular-nums">{remainingText}</p>
-          </div>
-        )}
+        {/* Current vs Next Prayer Prominent Highlight Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5">
+          {nextPrayer && (
+            <Card
+              variant="highlight"
+              padding="md"
+              className="md:col-span-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+            >
+              <div>
+                <p className="text-[12px] uppercase tracking-wider text-white/80 font-semibold flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                  {t.prayers.nextLabel}
+                </p>
+                <div className="mt-1 flex items-baseline gap-3">
+                  <span className="font-serif text-[26px] sm:text-[30px] font-semibold text-white">
+                    {prayerLabel(nextPrayer)}
+                  </span>
+                  <span className="text-[15px] text-white/80">{nextPrayer.arabicName}</span>
+                </div>
+                <p className="mt-1 text-[14px] text-white/85 font-mono tabular-nums">
+                  {t.prayers.adhanCol}: {nextPrayer.adhan} · {t.prayers.iqamahCol}:{' '}
+                  <strong className="text-white">{nextPrayer.iqamah}</strong>
+                </p>
+              </div>
+              <div className="sm:text-right border-t sm:border-t-0 sm:border-l border-white/15 pt-3 sm:pt-0 sm:pl-5 shrink-0">
+                <p className="text-[12px] uppercase tracking-wider text-white/75">
+                  {t.prayers.remaining}
+                </p>
+                <p className="font-mono tabular-nums text-[28px] sm:text-[32px] font-semibold text-white leading-tight mt-0.5">
+                  {countdownClock}
+                </p>
+                <p className="text-[12px] text-white/80">{remainingText}</p>
+              </div>
+            </Card>
+          )}
+
+          {currentPrayer && (
+            <Card variant="tinted" padding="md" className="md:col-span-5 flex flex-col justify-between">
+              <div>
+                <p className="text-[12px] uppercase tracking-wider text-[#14532D] font-semibold">
+                  {t.prayers.currentLabel}
+                </p>
+                <div className="mt-1 flex items-baseline justify-between gap-2">
+                  <span className="font-serif text-[22px] sm:text-[24px] font-semibold text-[#1C1917]">
+                    {prayerLabel(currentPrayer)}
+                  </span>
+                  <span className="text-[15px] text-[#57534E]">{currentPrayer.arabicName}</span>
+                </div>
+              </div>
+              <p className="mt-3 text-[14px] text-[#44403C] font-mono tabular-nums">
+                {t.prayers.adhanCol}: {currentPrayer.adhan} · {t.prayers.iqamahCol}:{' '}
+                <strong className="text-[#14532D]">{currentPrayer.iqamah}</strong>
+              </p>
+            </Card>
+          )}
+        </div>
       </div>
 
-      {/* Prayer Time Alarm Controls Bar */}
-      <div className="bg-white border border-[#E7E2D8] rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      {/* App-Native Tap-List Prayer Schedule */}
+      <Card padding="none" className="overflow-hidden">
+        <div className="px-4 sm:px-5 py-3.5 bg-[#FBF9F5] border-b border-[#E5DFD3] flex items-center justify-between text-[12px] font-semibold uppercase tracking-wider text-[#57534E]">
+          <span>{t.prayers.prayerCol}</span>
+          <span>
+            {t.prayers.adhanCol} / {t.prayers.iqamahCol}
+          </span>
+        </div>
+
+        <div className="divide-y divide-[#EFECE4]">
+          {prayerTimings.map((p) => {
+            const isNext = nextPrayer?.id === p.id;
+            const isCurrent = currentPrayer?.id === p.id && !isNext;
+            return (
+              <div
+                key={p.id}
+                className={`px-4 sm:px-5 py-4 min-h-[68px] flex items-center justify-between gap-4 ${
+                  isNext ? 'bg-[#14532D]/[0.07]' : isCurrent ? 'bg-[#F5F1E8]/70' : 'bg-white'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-serif text-[19px] font-semibold text-[#1C1917]">
+                      {prayerLabel(p)}
+                    </span>
+                    <span className="text-[14px] text-[#57534E]">{p.arabicName}</span>
+                    {isNext && (
+                      <span className="text-[12px] font-semibold text-[#14532D]">
+                        · {t.prayers.nextLabel}
+                      </span>
+                    )}
+                    {isCurrent && (
+                      <span className="text-[12px] font-semibold text-[#78350F]">
+                        · {t.prayers.currentLabel}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1 text-[13px] text-[#57534E] leading-snug">
+                    {p.notes}
+                  </p>
+                </div>
+
+                <div className="text-right shrink-0">
+                  <p className="font-mono tabular-nums text-[20px] font-semibold text-[#14532D]">
+                    {p.iqamah}
+                  </p>
+                  <p className="text-[12px] font-mono tabular-nums text-[#57534E]">
+                    {t.prayers.adhanCol}: {p.adhan}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </Card>
+
+      {/* Prayer Alarm Controls */}
+      <Card
+        variant="tinted"
+        padding="md"
+        className="flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+      >
         <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-lg bg-[#14532D]/10 text-[#14532D] flex items-center justify-center shrink-0">
+          <div className="w-11 h-11 rounded-xl bg-white border border-[#E5DFD3] flex items-center justify-center shrink-0 text-[#14532D]">
             {alarmPrefs.enabled ? (
               <BellRing className="w-5 h-5" aria-hidden="true" />
             ) : (
-              <BellOff className="w-5 h-5 text-[#78716C]" aria-hidden="true" />
+              <BellOff className="w-5 h-5 text-[#57534E]" aria-hidden="true" />
             )}
           </div>
           <div>
-            <h2 className="font-serif text-lg font-semibold text-[#1C1917]">
+            <h2 className="font-serif text-[19px] font-semibold text-[#1C1917]">
               {t.alarm.alarmSettingsTitle}
             </h2>
-            <p className="text-xs text-[#57534E]">
-              {t.alarm.alarmSettingsDesc} · {t.alarm.enableSoundHint}
+            <p className="text-[14px] text-[#57534E] leading-snug">
+              {t.alarm.alarmSettingsDesc}
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5">
+          <Button
+            variant={alarmPrefs.enabled ? 'primary' : 'secondary'}
             onClick={handleToggleAlarm}
             aria-pressed={alarmPrefs.enabled}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              alarmPrefs.enabled
-                ? 'bg-[#14532D] text-white border-[#14532D] hover:bg-[#166534]'
-                : 'bg-[#FBF9F5] text-[#44403C] border-[#E7E2D8] hover:bg-[#F1EDE5]'
-            }`}
           >
             {alarmPrefs.enabled ? (
-              <Bell className="w-3.5 h-3.5" aria-hidden="true" />
+              <Bell className="w-4 h-4" aria-hidden="true" />
             ) : (
-              <BellOff className="w-3.5 h-3.5" aria-hidden="true" />
+              <BellOff className="w-4 h-4" aria-hidden="true" />
             )}
             {alarmPrefs.enabled ? t.alarm.alarmOn : t.alarm.alarmOff}
-          </button>
+          </Button>
 
-          <label className="inline-flex items-center gap-2 text-xs text-[#57534E] bg-[#FBF9F5] border border-[#E7E2D8] rounded-lg px-3 py-1.5">
+          <Button
+            variant="secondary"
+            onClick={() => {
+              void unlockAlarmAudio();
+              onUpdateAlarmPrefs({ ...alarmPrefs, soundEnabled: !alarmPrefs.soundEnabled });
+            }}
+            aria-pressed={alarmPrefs.soundEnabled}
+          >
+            {alarmPrefs.soundEnabled ? (
+              <Volume2 className="w-4 h-4 text-[#14532D]" aria-hidden="true" />
+            ) : (
+              <VolumeX className="w-4 h-4 text-[#57534E]" aria-hidden="true" />
+            )}
+            {alarmPrefs.soundEnabled ? t.alarm.soundOn : t.alarm.soundMuted}
+          </Button>
+
+          <label className="col-span-2 sm:col-span-1 inline-flex items-center justify-between gap-2 min-h-[46px] text-[14px] text-[#44403C] bg-[#FBF9F5] border border-[#D6CFC2] rounded-xl px-3.5">
             <span className="whitespace-nowrap">{t.alarm.triggerModeLabel}:</span>
             <select
               value={alarmPrefs.triggerMode}
@@ -164,7 +297,7 @@ export function PrayerLocationSection({
                   triggerMode: e.target.value as AlarmTriggerMode,
                 });
               }}
-              className="bg-transparent font-medium text-[#1C1917] focus:outline-none cursor-pointer"
+              className="bg-transparent font-semibold text-[#1C1917] focus:outline-none cursor-pointer"
             >
               <option value="both">{t.alarm.bothMode}</option>
               <option value="adhan">{t.alarm.adhanOnly}</option>
@@ -172,103 +305,31 @@ export function PrayerLocationSection({
             </select>
           </label>
 
-          <button
-            type="button"
-            onClick={() => {
-              void unlockAlarmAudio();
-              onUpdateAlarmPrefs({ ...alarmPrefs, soundEnabled: !alarmPrefs.soundEnabled });
-            }}
-            aria-pressed={alarmPrefs.soundEnabled}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#1C1917] bg-[#FBF9F5] border border-[#E7E2D8] rounded-lg hover:bg-[#F1EDE5] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            {alarmPrefs.soundEnabled ? (
-              <Volume2 className="w-3.5 h-3.5 text-[#14532D]" aria-hidden="true" />
-            ) : (
-              <VolumeX className="w-3.5 h-3.5 text-[#78716C]" aria-hidden="true" />
-            )}
-            {alarmPrefs.soundEnabled ? t.alarm.soundOn : t.alarm.soundMuted}
-          </button>
-
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            className="col-span-2 sm:col-span-1"
             onClick={() => {
               void unlockAlarmAudio();
               onTestAlarm();
             }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#78350F] bg-[#FEF3C7]/60 border border-[#F59E0B]/40 rounded-lg hover:bg-[#FEF3C7] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <BellRing className="w-3.5 h-3.5" aria-hidden="true" />
+            <BellRing className="w-4 h-4" aria-hidden="true" />
             {t.alarm.testAlarmBtn}
-          </button>
+          </Button>
         </div>
-      </div>
-
-      {/* Prayer Timings Table */}
-      <div className="bg-white border border-[#E7E2D8] rounded-xl overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left">
-            <thead className="bg-[#FBF9F5] border-b border-[#E7E2D8] text-xs uppercase tracking-wider text-[#57534E]">
-              <tr>
-                <th className="py-4 px-6 font-semibold">{t.prayers.prayerCol}</th>
-                <th className="py-4 px-4 font-semibold">{t.prayers.adhanCol}</th>
-                <th className="py-4 px-4 font-semibold">{t.prayers.iqamahCol}</th>
-                <th className="py-4 px-4 font-semibold">{t.prayers.notesCol}</th>
-                <th className="py-4 px-6 font-semibold text-right">{t.prayers.verifiedCol}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#F1EDE5] text-sm">
-              {prayerTimings.map((p) => {
-                const isNext = nextInfo.prayer?.id === p.id;
-                return (
-                  <tr
-                    key={p.id}
-                    className={isNext ? 'bg-[#14532D]/[0.04]' : 'hover:bg-[#FBF9F5]'}
-                  >
-                    <td className="py-4 px-6">
-                      <div className="flex items-center gap-3">
-                        <span className="font-serif text-lg font-semibold text-[#1C1917]">
-                          {prayerLabel(p)}
-                        </span>
-                        <span className="text-sm text-[#78716C]">{p.arabicName}</span>
-                        {isNext && (
-                          <span className="text-xs font-semibold text-[#14532D]">
-                            {t.prayers.nextLabel}
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="py-4 px-4 font-mono tabular-nums text-base text-[#44403C]">
-                      {p.adhan}
-                    </td>
-                    <td className="py-4 px-4 font-mono tabular-nums text-base font-semibold text-[#14532D]">
-                      {p.iqamah}
-                    </td>
-                    <td className="py-4 px-4 text-[#57534E]">{loc(p.id, 'notes', p.notes)}</td>
-                    <td className="py-4 px-6 text-right font-mono tabular-nums text-xs text-[#78716C]">
-                      {p.updatedAt}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        <div className="px-6 py-3.5 bg-[#FBF9F5] border-t border-[#E7E2D8] text-xs text-[#57534E]">
-          {t.prayers.imamVerifyNote}
-        </div>
-      </div>
+      </Card>
 
       {/* Location & Google Maps Integration */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <div className="lg:col-span-4 bg-white border border-[#E7E2D8] rounded-xl p-6 space-y-5">
+      <div id="mosque-contact" className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start scroll-mt-16">
+        <Card padding="md" className="lg:col-span-4 space-y-4">
           <div className="flex items-center gap-2 text-[#14532D]">
             <MapPin className="w-5 h-5" aria-hidden="true" />
-            <h2 className="font-serif text-xl font-semibold text-[#1C1917]">
+            <h2 className="font-serif text-[20px] font-semibold text-[#1C1917]">
               {t.prayers.mosqueAddress}
             </h2>
           </div>
 
-          <dl className="divide-y divide-[#F1EDE5] text-sm">
+          <dl className="divide-y divide-[#F1EDE5] text-[14px]">
             <div className="py-3 flex justify-between gap-4">
               <dt className="text-[#57534E]">{t.prayers.mosqueLabel}</dt>
               <dd className="font-medium text-[#1C1917] text-right">{organization.mosqueName}</dd>
@@ -287,10 +348,12 @@ export function PrayerLocationSection({
             </div>
             <div className="py-3 flex justify-between gap-4">
               <dt className="text-[#57534E]">{t.prayers.countryLabel}</dt>
-              <dd className="font-medium text-[#1C1917] text-right">{organization.location.country}</dd>
+              <dd className="font-medium text-[#1C1917] text-right">
+                {organization.location.country}
+              </dd>
             </div>
           </dl>
-        </div>
+        </Card>
 
         <div className="lg:col-span-8">
           <MosqueMap apiKey={mapsApiKey} organization={organization} />

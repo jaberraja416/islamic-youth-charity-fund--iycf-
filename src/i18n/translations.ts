@@ -22,10 +22,25 @@ export interface Translations {
     sponsors: string;
     admin: string;
     portal: string;
+    menu: string;
+    announcements: string;
+    projects: string;
+    contact: string;
+    groupMain: string;
+    groupActivities: string;
+    groupTransparency: string;
+    groupOrganization: string;
+    memberLogin: string;
+    back: string;
+    more: string;
+    quickActions: string;
+    donateShort: string;
   };
   home: {
     heroKicker: string;
     supportCause: string;
+    exploreCommunity: string;
+    viewActivities: string;
     prayerTimesMap: string;
     adminDashboard: string;
     foundedBy: string;
@@ -45,7 +60,9 @@ export interface Translations {
     mosquePrayerTimings: string;
     fullScheduleMap: string;
     nextBadge: string;
+    currentBadge: string;
     adhan: string;
+    iqamah: string;
     imamBayan: string;
     latestShortReminders: string;
     allBayanVideos: string;
@@ -53,6 +70,7 @@ export interface Translations {
     likes: string;
     jamaathUpdates: string;
     latestAnnouncements: string;
+    pinnedLabel: string;
     priorityCharity: string;
     raised: string;
     goal: string;
@@ -104,6 +122,8 @@ export interface Translations {
     notesCol: string;
     verifiedCol: string;
     nextLabel: string;
+    currentLabel: string;
+    todayLabel: string;
     imamVerifyNote: string;
     mosqueAddress: string;
     mosqueLabel: string;
@@ -243,6 +263,10 @@ export interface Translations {
     sponsorCtaTitle: string;
     sponsorCtaDesc: string;
     manageSlotsBtn: string;
+    filterAll: string;
+    filterOfficeBearers: string;
+    filterVolunteers: string;
+    filterMembers: string;
   };
   admin: {
     initTitle: string;
@@ -485,26 +509,41 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     languageLabel: 'Language',
     nav: {
       home: 'Home',
-      bayan: 'Bayan',
-      prayers: 'Prayers',
+      bayan: 'Short Talks / Bayan',
+      prayers: 'Prayer Timings',
       transparency: 'Transparency',
       community: 'Community',
       contribute: 'Contribute',
       about: 'About Us',
       contributions: 'Charity Contributions',
       finance: 'Income & Expenses',
-      members: 'Members Directory',
+      members: 'Members',
       leadership: 'Leadership',
-      sponsors: 'Community Sponsors',
-      admin: 'Admin Dashboard',
-      portal: 'Login Portal',
+      sponsors: 'Sponsors',
+      admin: 'Office Bearer Portal',
+      portal: 'Member Login',
+      menu: 'Menu',
+      announcements: 'Announcements',
+      projects: 'Projects',
+      contact: 'Contact',
+      groupMain: 'Main',
+      groupActivities: 'Activities',
+      groupTransparency: 'Transparency',
+      groupOrganization: 'Organization',
+      memberLogin: 'Member Login',
+      back: 'Back',
+      more: 'More',
+      quickActions: 'Quick Actions',
+      donateShort: 'Donate',
     },
     home: {
-      heroKicker: 'IYCF · Indhra Nagar, Ponnamaravathy',
-      supportCause: 'Support a Charity Cause',
+      heroKicker: 'Islamic Youth Charity Fund · Indhra Nagar, Ponnamaravathy',
+      supportCause: 'Support Our Community',
+      exploreCommunity: 'Explore Community',
+      viewActivities: 'View Activities',
       prayerTimesMap: 'Prayer Times & Map',
-      adminDashboard: 'Admin Dashboard',
-      foundedBy: 'Founded by Islamic Youth Charity Fund',
+      adminDashboard: 'Member & Admin Portal',
+      foundedBy: 'Islamic Youth Charity Fund (IYCF)',
       heroCaption: 'Open community stewardship, daily congregation & neighborhood relief',
       nextCongregation: 'Next Congregation',
       dailySchedule: 'Daily Schedule',
@@ -520,15 +559,18 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       salahKicker: 'Daily Salah Schedule',
       mosquePrayerTimings: 'Mosque Prayer Timings',
       fullScheduleMap: 'Full schedule & Mosque Map',
-      nextBadge: 'Next',
+      nextBadge: 'Next Prayer',
+      currentBadge: 'Current',
       adhan: 'Adhan',
+      iqamah: 'Iqamah',
       imamBayan: 'Imam Bayan',
-      latestShortReminders: 'Latest Short Reminders',
-      allBayanVideos: 'All Bayan videos',
+      latestShortReminders: 'Latest Short Talks',
+      allBayanVideos: 'View All Talks',
       watch: 'Watch',
       likes: 'likes',
       jamaathUpdates: 'Jamaath Updates',
-      latestAnnouncements: 'Latest Announcements',
+      latestAnnouncements: 'Recent Announcements',
+      pinnedLabel: 'Important Notice',
       priorityCharity: 'Priority Charity Project',
       raised: 'Raised',
       goal: 'Goal',
@@ -581,7 +623,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       iqamahCol: 'Iqamah',
       notesCol: 'Congregation Notes',
       verifiedCol: 'Last Verified',
-      nextLabel: 'Next',
+      nextLabel: 'Next Prayer',
+      currentLabel: 'Current Window',
+      todayLabel: 'Today',
       imamVerifyNote:
         'Prayer timings are reviewed and confirmed with the local Pallivasal Imam before seasonal adjustments.',
       mosqueAddress: 'Mosque Address',
@@ -732,6 +776,10 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       sponsorCtaDesc:
         '100% of local business sponsorship fees are deposited directly into the IYCF Charity & Pallivasal Development account.',
       manageSlotsBtn: 'Manage Slots in Admin',
+      filterAll: 'All Members',
+      filterOfficeBearers: 'Office Bearers',
+      filterVolunteers: 'Volunteers',
+      filterMembers: 'Community Members',
     },
     admin: {
       initTitle: 'Initialize Admin Access',
@@ -980,8 +1028,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     languageLabel: 'மொழி',
     nav: {
       home: 'முகப்பு',
-      bayan: 'பயான்',
-      prayers: 'தொழுகை',
+      bayan: 'பயான் உரைகள்',
+      prayers: 'தொழுகை நேரம்',
       transparency: 'நிதி நிலை',
       community: 'சமூகம்',
       contribute: 'நன்கொடை',
@@ -992,14 +1040,29 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       leadership: 'நிர்வாகிகள்',
       sponsors: 'ஆதரவாளர்கள்',
       admin: 'நிர்வாகப் பலகை',
-      portal: 'உள்நுழைவு தளம்',
+      portal: 'உறுப்பினர் உள்நுழைவு',
+      menu: 'பட்டியல்',
+      announcements: 'அறிவிப்புகள்',
+      projects: 'திட்டங்கள்',
+      contact: 'தொடர்பு',
+      groupMain: 'முதன்மை',
+      groupActivities: 'செயல்பாடுகள்',
+      groupTransparency: 'வெளிப்படைத்தன்மை',
+      groupOrganization: 'அமைப்பு',
+      memberLogin: 'உறுப்பினர் உள்நுழைவு',
+      back: 'பின்செல்',
+      more: 'மேலும்',
+      quickActions: 'விரைவு சேவைகள்',
+      donateShort: 'நன்கொடை',
     },
     home: {
-      heroKicker: 'IYCF · இந்திரா நகர், பொன்னமராவதி',
-      supportCause: 'நற்பணிக்கு உதவுங்கள்',
+      heroKicker: 'இஸ்லாமிய இளைஞர் நல நிதி · இந்திரா நகர், பொன்னமராவதி',
+      supportCause: 'நம் சமூகத்திற்கு உதவுங்கள்',
+      exploreCommunity: 'சமூகத்தை அறிய',
+      viewActivities: 'செயல்பாடுகளைப் பார்க்க',
       prayerTimesMap: 'தொழுகை நேரம் & வரைபடம்',
-      adminDashboard: 'நிர்வாகப் பலகை',
-      foundedBy: 'நிறுவனர்: இஸ்லாமிய இளைஞர் நல நிதி (IYCF)',
+      adminDashboard: 'உறுப்பினர் & நிர்வாக தளம்',
+      foundedBy: 'இஸ்லாமிய இளைஞர் நல நிதி (IYCF)',
       heroCaption: 'வெளிப்படையான சமூக சேவை, தினசரி ஜமாஅத் மற்றும் நலத்திட்டங்கள்',
       nextCongregation: 'அடுத்த ஜமாஅத் தொழுகை',
       dailySchedule: 'தினசரி அட்டவணை',
@@ -1015,15 +1078,18 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       salahKicker: 'தினசரி தொழுகை அட்டவணை',
       mosquePrayerTimings: 'பள்ளிவாசல் தொழுகை நேரங்கள்',
       fullScheduleMap: 'முழு நேர அட்டவணை & வரைபடம்',
-      nextBadge: 'அடுத்தது',
+      nextBadge: 'அடுத்த தொழுகை',
+      currentBadge: 'தற்போதைய நேரம்',
       adhan: 'அதான்',
+      iqamah: 'இகாமத்',
       imamBayan: 'இமாம் பயான்',
       latestShortReminders: 'சமீபத்திய குறு உரைகள்',
-      allBayanVideos: 'அனைத்து பயான் காணொளிகள்',
+      allBayanVideos: 'அனைத்தையும் பார்க்க',
       watch: 'பார்க்க',
       likes: 'விருப்பங்கள்',
       jamaathUpdates: 'ஜமாஅத் அறிவிப்புகள்',
-      latestAnnouncements: 'சமீபத்திய தகவல்கள்',
+      latestAnnouncements: 'சமீபத்திய அறிவிப்புகள்',
+      pinnedLabel: 'முக்கிய அறிவிப்பு',
       priorityCharity: 'முன்னுரிமை தர்மத் திட்டம்',
       raised: 'திரட்டியது',
       goal: 'இலக்கு',
@@ -1076,7 +1142,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       iqamahCol: 'இகாமத்',
       notesCol: 'குறிப்புகள்',
       verifiedCol: 'சரிபார்த்த தேதி',
-      nextLabel: 'அடுத்தது',
+      nextLabel: 'அடுத்த தொழுகை',
+      currentLabel: 'தற்போதைய நேரம்',
+      todayLabel: 'இன்று',
       imamVerifyNote:
         'பருவகால மாற்றங்களுக்கு முன்னர் பள்ளிவாசல் இமாம் அவர்களுடன் நேரங்கள் சரிபார்க்கப்பட்டு வெளியிடப்படுகின்றன.',
       mosqueAddress: 'பள்ளிவாசல் முகவரி',
@@ -1227,6 +1295,10 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       sponsorCtaDesc:
         'வணிக விளம்பரக் கட்டணத்தில் 100% நேரடியாக IYCF தர்ம மற்றும் பள்ளிவாசல் வளர்ச்சி நிதியில் சேர்க்கப்படுகிறது.',
       manageSlotsBtn: 'நிர்வாகத்தில் விளம்பரங்களை நிர்வகி',
+      filterAll: 'அனைத்து உறுப்பினர்கள்',
+      filterOfficeBearers: 'நிர்வாகப் பொறுப்பாளர்கள்',
+      filterVolunteers: 'தன்னார்வலர்கள்',
+      filterMembers: 'பொது உறுப்பினர்கள்',
     },
     admin: {
       initTitle: 'நிர்வாக அணுகலைத் தொடங்குக',
